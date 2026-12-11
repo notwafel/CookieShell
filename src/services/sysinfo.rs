@@ -4,7 +4,6 @@
 //! build machine's `/proc`.
 
 use std::path::Path;
-use std::process::Command;
 use std::time::Duration;
 
 use futures::stream::{self, Stream};
@@ -12,6 +11,9 @@ use iced::Subscription;
 
 use crate::app::Message;
 use crate::services::ServiceState;
+
+mod disk;
+pub use disk::read_disk;
 
 /// Time between two polls while the System tab is open.
 pub const POLL: Duration = Duration::from_secs(2);
@@ -61,12 +63,7 @@ impl Reading {
         let cpu_times = self.cpu?;
         let (mem_used, mem_total) = self.mem?;
         let cpu = prev.map_or(0.0, |prev| cpu_percent(prev, cpu_times));
-        let (disk_used, disk_total) = match self.disk {
-            Some((total, used)) if total > 0 => {
-                ((used as f32 / total as f32).clamp(0.0, 1.0), total)
-            }
-            _ => (0.0, 0),
-        };
+        let (disk_used, disk_total) = disk_values(self.disk).unwrap_or((0.0, 0));
         Some(Snapshot {
             cpu,
             mem_used,
@@ -75,6 +72,33 @@ impl Reading {
             disk_total,
             temp_c: self.temp_c,
         })
+    }
+
+    /// Keep the last CPU and memory values, apply any fresh disk and temperature.
+    ///
+    /// Used when `/proc` hiccups: a transient CPU or meminfo failure must not
+    /// flash the whole tab to `Unavailable`.
+    pub fn refresh(&self, last: &Snapshot) -> Snapshot {
+        let (disk_used, disk_total) =
+            disk_values(self.disk).unwrap_or((last.disk_used, last.disk_total));
+        Snapshot {
+            cpu: last.cpu,
+            mem_used: last.mem_used,
+            mem_total: last.mem_total,
+            disk_used,
+            disk_total,
+            temp_c: self.temp_c.or(last.temp_c),
+        }
+    }
+}
+
+/// Disk `(used fraction, total bytes)`; `None` without a usable total.
+fn disk_values(disk: Option<(u64, u64)>) -> Option<(f32, u64)> {
+    match disk {
+        Some((total, used)) if total > 0 => {
+            Some(((used as f32 / total as f32).clamp(0.0, 1.0), total))
+        }
+        _ => None,
     }
 }
 
@@ -134,7 +158,7 @@ pub fn parse_meminfo(input: &str) -> Option<(u64, u64)> {
 /// Parse a thermal zone's millidegrees into Celsius.
 pub fn parse_temp_millideg(input: &str) -> Option<f32> {
     let millideg = input.trim().parse::<f32>().ok()?;
-    Some(millideg / 1000.0)
+    millideg.is_finite().then_some(millideg / 1000.0)
 }
 
 /// Parse the second line of `LC_ALL=C df -P -B1 /` into `(total, used)` bytes.
@@ -161,29 +185,6 @@ pub fn read_temp(root: &Path) -> Option<f32> {
         .and_then(|text| parse_temp_millideg(&text))
 }
 
-/// Root filesystem `(total, used)` bytes from `df`; `None` when it fails.
-///
-/// shortcut: `df` blocks the runtime thread for a few milliseconds every poll;
-/// move it to `spawn_blocking` if polling gets tighter.
-pub fn read_disk() -> Option<(u64, u64)> {
-    let output = match Command::new("df")
-        .args(["-P", "-B1", "/"])
-        .env("LC_ALL", "C")
-        .output()
-    {
-        Ok(output) => output,
-        Err(error) => {
-            tracing::warn!(%error, "df unavailable; disk reading skipped");
-            return None;
-        }
-    };
-    if !output.status.success() {
-        tracing::warn!(status = %output.status, "df failed; disk reading skipped");
-        return None;
-    }
-    parse_df(&String::from_utf8_lossy(&output.stdout))
-}
-
 /// Read `/proc/stat`, `/proc/meminfo`, the first thermal zone and `disk`.
 pub fn read(proc_root: &Path, thermal_root: &Path, disk: Option<(u64, u64)>) -> Reading {
     Reading {
@@ -207,35 +208,47 @@ pub fn subscription() -> Subscription<Message> {
 #[derive(Debug, Clone, Copy, Hash, PartialEq, Eq)]
 struct Request;
 
-/// Stream state: the first pass only primes the CPU baseline.
-#[derive(Debug, Clone, Copy)]
-enum State {
-    Prime,
-    Running(Option<CpuTimes>),
+/// Stream state: the first pass primes the CPU baseline and keeps the last
+/// good snapshot so a transient `/proc` failure does not blank the tab.
+#[derive(Debug, Default)]
+struct State {
+    primed: bool,
+    prev: Option<CpuTimes>,
+    last: Option<Snapshot>,
+    df_warned: bool,
 }
 
 fn stream(_request: &Request) -> impl Stream<Item = Message> + use<> {
     let proc = Path::new(PROC_ROOT);
     let thermal = Path::new(THERMAL_ROOT);
-    stream::unfold(State::Prime, move |state| async move {
-        let prev = match state {
-            State::Prime => {
-                let baseline = read(proc, thermal, None).cpu;
-                tokio::time::sleep(POLL).await;
-                baseline
-            }
-            State::Running(prev) => {
-                tokio::time::sleep(POLL).await;
-                prev
-            }
-        };
-        let reading = read(proc, thermal, read_disk());
+    stream::unfold(State::default(), move |mut state| async move {
+        if !state.primed {
+            state.prev = read(proc, thermal, None).cpu;
+            state.primed = true;
+        }
+        tokio::time::sleep(POLL).await;
+
+        let (disk, df_warned) = disk::read_disk_async(state.df_warned).await;
+        state.df_warned = df_warned;
+        let reading = read(proc, thermal, disk);
         let next = reading.cpu;
-        let message = match reading.snapshot(prev) {
-            Some(snapshot) => Message::Sys(ServiceState::Ready(snapshot)),
-            None => Message::Sys(ServiceState::Unavailable("cannot read system data")),
+
+        // A missing CPU baseline means no delta yet; keep the last snapshot and
+        // refresh only the sources that did answer.
+        let fresh = state.prev.and_then(|prev| reading.snapshot(Some(prev)));
+        let message = if let Some(snapshot) = fresh {
+            state.last = Some(snapshot.clone());
+            Message::Sys(ServiceState::Ready(snapshot))
+        } else if let Some(last) = state.last.take() {
+            let refreshed = reading.refresh(&last);
+            state.last = Some(refreshed.clone());
+            Message::Sys(ServiceState::Ready(refreshed))
+        } else {
+            Message::Sys(ServiceState::Unavailable("cannot read system data"))
         };
-        Some((message, State::Running(next)))
+
+        state.prev = next;
+        Some((message, state))
     })
 }
 

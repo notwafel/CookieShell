@@ -5,6 +5,6 @@ pub mod icon;
 pub mod pill;
 pub mod ring;
 
-pub use card::card;
+pub use card::{card, card_width};
 pub use icon::icon;
 pub use pill::pill;

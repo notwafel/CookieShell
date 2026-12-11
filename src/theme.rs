@@ -76,6 +76,10 @@ pub struct Metrics {
     pub island_width_collapsed: f32,
     pub island_width_expanded: f32,
     pub island_radius: f32,
+    /// Canvas diameter of a System tab ring.
+    pub ring_size: f32,
+    /// Stroke width of a System tab ring.
+    pub ring_stroke: f32,
 }
 
 /// Everything the UI needs from the config, pre-parsed.
@@ -119,6 +123,8 @@ impl Theme {
                 island_width_collapsed: config.island.width_collapsed as f32,
                 island_width_expanded: config.island.width_expanded as f32,
                 island_radius: config.island.radius as f32,
+                ring_size: (config.bar.font_size * 6.0).clamp(56.0, 96.0),
+                ring_stroke: (config.bar.font_size * 0.55).clamp(4.0, 10.0),
             },
         }
     }
@@ -154,5 +160,17 @@ mod tests {
         config.bar.background = "not-a-color".to_owned();
         let theme = Theme::from_config(&config);
         assert_eq!(theme.palette.bg, parse_color("#1c1c1ecc").unwrap());
+    }
+
+    #[test]
+    fn ring_metrics_scale_with_the_font_and_clamp() {
+        let mut config = Config::default();
+        let theme = Theme::from_config(&config);
+        assert!((theme.metrics.ring_size - 78.0).abs() < 0.01);
+        assert!((theme.metrics.ring_stroke - 7.15).abs() < 0.01);
+        config.bar.font_size = 100.0;
+        let theme = Theme::from_config(&config);
+        assert_eq!(theme.metrics.ring_size, 96.0);
+        assert_eq!(theme.metrics.ring_stroke, 10.0);
     }
 }

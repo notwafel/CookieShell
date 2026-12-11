@@ -7,9 +7,6 @@ use iced::{Alignment, Color, Element, Length, Radians, Rectangle, Renderer, mous
 
 use crate::theme::Theme;
 
-const RING_SIZE: f32 = 76.0;
-const STROKE: f32 = 7.0;
-
 /// A ring with `percent` filled, plus a label and a value below it.
 ///
 /// `percent` is `None` when the reading is unavailable: only the track is
@@ -20,14 +17,16 @@ pub fn ring<'a, M: 'a>(
     sub: impl Into<String>,
     theme: &Theme,
 ) -> Element<'a, M> {
+    let size = theme.metrics.ring_size;
     let program = Ring {
         percent: percent.map(|percent| percent.clamp(0.0, 100.0)),
         accent: theme.palette.accent,
         track: theme.palette.border,
+        stroke: theme.metrics.ring_stroke,
     };
     let face = canvas::Canvas::new(program)
-        .width(Length::Fixed(RING_SIZE))
-        .height(Length::Fixed(RING_SIZE));
+        .width(Length::Fixed(size))
+        .height(Length::Fixed(size));
 
     column![
         face,
@@ -52,6 +51,7 @@ struct Ring {
     percent: Option<f32>,
     accent: Color,
     track: Color,
+    stroke: f32,
 }
 
 impl<M> canvas::Program<M> for Ring {
@@ -67,13 +67,13 @@ impl<M> canvas::Program<M> for Ring {
     ) -> Vec<canvas::Geometry> {
         let mut frame = canvas::Frame::new(renderer, bounds.size());
         let center = frame.center();
-        let radius = (bounds.width.min(bounds.height) - STROKE) / 2.0;
+        let radius = (bounds.width.min(bounds.height) - self.stroke) / 2.0;
         let track = canvas::Path::circle(center, radius);
         frame.stroke(
             &track,
             canvas::Stroke::default()
                 .with_color(self.track)
-                .with_width(STROKE),
+                .with_width(self.stroke),
         );
 
         if let Some(percent) = self.percent {
@@ -92,7 +92,7 @@ impl<M> canvas::Program<M> for Ring {
                     &arc,
                     canvas::Stroke::default()
                         .with_color(self.accent)
-                        .with_width(STROKE)
+                        .with_width(self.stroke)
                         .with_line_cap(canvas::LineCap::Round),
                 );
             }

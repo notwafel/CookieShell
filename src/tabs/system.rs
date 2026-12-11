@@ -1,13 +1,14 @@
 //! System tab: CPU, RAM and disk rings, stat cards and shortcut buttons.
 
 use iced::widget::{column, container, row, scrollable, text};
-use iced::{Background, Border, Element, Length};
+use iced::{Element, Length};
 
 use crate::app::{App, Message};
 use crate::services::ServiceState;
 use crate::services::sysinfo::Snapshot;
 use crate::theme::Theme;
-use crate::widgets::{pill, ring};
+use crate::util::{spawn, truncate_at_chars};
+use crate::widgets::{card_width, pill, ring};
 
 const DASH: &str = "—";
 const GIB: f64 = 1024.0 * 1024.0 * 1024.0;
@@ -32,12 +33,21 @@ impl Action {
 
     /// Spawn without waiting; a missing program is logged, never fatal.
     pub fn spawn(self) {
-        let command = self.command();
-        let Some((program, args)) = command.split_first() else {
-            return;
+        let result = if self == Self::Btop {
+            // btop needs a tty; the daemon's null stdio would make it exit.
+            spawn::spawn_terminal("btop")
+        } else {
+            match self.command().split_first() {
+                Some((program, args)) => spawn::spawn_detached(program, args),
+                None => return,
+            }
         };
-        if let Err(error) = std::process::Command::new(program).args(args).spawn() {
-            tracing::warn!(%error, %program, "system shortcut failed");
+        if let Err(error) = result {
+            if self == Self::Btop {
+                tracing::warn!(%error, "cannot open a terminal for btop");
+            } else {
+                tracing::warn!(%error, action = ?self, "system shortcut failed");
+            }
         }
     }
 }
@@ -155,7 +165,10 @@ fn disk_label(snapshot: Option<&Snapshot>) -> String {
 
 fn network_label(wifi: Option<(&str, &str)>) -> String {
     match wifi {
-        Some((ssid, ip)) => format!("{ssid} · {ip}"),
+        Some((ssid, ip)) => {
+            let joined = format!("{ssid} · {ip}");
+            truncate_at_chars(&joined, 28).into_owned()
+        }
         None => DASH.to_owned(),
     }
 }
@@ -180,16 +193,13 @@ fn stat_card<'a>(
     available: bool,
     theme: &Theme,
 ) -> Element<'a, Message> {
-    let bg = theme.palette.bg;
-    let border = theme.palette.border;
-    let radius = theme.metrics.island_radius;
     let value_color = if available {
         theme.palette.fg
     } else {
         theme.palette.muted
     };
 
-    container(
+    card_width(
         column![
             text(label)
                 .size(theme.text.size - 2.0)
@@ -197,19 +207,9 @@ fn stat_card<'a>(
             text(value).size(theme.text.size).color(value_color),
         ]
         .spacing(2),
+        Length::Fill,
+        theme,
     )
-    .padding(theme.metrics.bar_padding)
-    .width(Length::Fill)
-    .style(move |_| container::Style {
-        background: Some(Background::Color(bg)),
-        border: Border {
-            color: border,
-            width: 1.0,
-            radius: radius.into(),
-        },
-        ..container::Style::default()
-    })
-    .into()
 }
 
 #[cfg(test)]
@@ -251,6 +251,9 @@ mod tests {
     fn network_battery_and_temp_labels() {
         assert_eq!(network_label(None), DASH);
         assert_eq!(network_label(Some(("home", "10.0.0.5"))), "home · 10.0.0.5");
+        let long = network_label(Some(("a-very-long-network-name", "192.168.100.200")));
+        assert!(long.ends_with('…'));
+        assert!(long.chars().count() <= 28);
         assert_eq!(battery_label(None), DASH);
         assert_eq!(battery_label(Some(72)), "72%");
         assert_eq!(temp_label(None), DASH);

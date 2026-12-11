@@ -1,3 +1,4 @@
+use super::disk::read_disk_command;
 use super::*;
 
 fn sample() -> Reading {
@@ -38,6 +39,13 @@ fn cpu_parser_rejects_non_cpu_lines_and_zero_deltas() {
 }
 
 #[test]
+fn cpu_percent_never_underflows_a_reset_counter() {
+    let prev = parse_cpu_times("cpu 200 0 200 1400 0 0 0 0 0 0").unwrap();
+    let cur = parse_cpu_times("cpu 100 0 100 800 0 0 0 0 0 0").unwrap();
+    assert_eq!(cpu_percent(prev, cur), 0.0);
+}
+
+#[test]
 fn meminfo_reports_used_and_total_kib() {
     let s = "MemTotal: 16384000 kB\nMemAvailable: 4096000 kB\n";
     assert_eq!(parse_meminfo(s), Some((12288000, 16384000)));
@@ -48,7 +56,10 @@ fn meminfo_reports_used_and_total_kib() {
 #[test]
 fn temp_reads_millidegrees() {
     assert_eq!(parse_temp_millideg("48500\n"), Some(48.5));
+    assert_eq!(parse_temp_millideg("-5000\n"), Some(-5.0));
     assert_eq!(parse_temp_millideg("garbage"), None);
+    assert_eq!(parse_temp_millideg("inf"), None);
+    assert_eq!(parse_temp_millideg("NaN"), None);
 }
 
 #[test]
@@ -61,6 +72,13 @@ fn df_reports_total_and_used_bytes() {
         parse_df("Filesystem 1-blocks Used\n/dev/sda1 x 250 750 25% /\n"),
         None
     );
+}
+
+#[tokio::test]
+async fn df_non_zero_exit_is_unavailable() {
+    let (disk, warned) = read_disk_command("false", false).await;
+    assert_eq!(disk, None);
+    assert!(warned);
 }
 
 #[test]
@@ -91,6 +109,35 @@ fn missing_cpu_or_memory_makes_the_snapshot_unavailable() {
     let mut reading = sample();
     reading.mem = None;
     assert!(reading.snapshot(None).is_none());
+}
+
+#[test]
+fn refresh_keeps_the_last_good_cpu_and_memory() {
+    let prev = parse_cpu_times("cpu 0 0 0 0").unwrap();
+    let last = sample().snapshot(Some(prev)).unwrap();
+    let reading = Reading {
+        cpu: None,
+        mem: None,
+        disk: Some((400, 100)),
+        temp_c: Some(50.0),
+    };
+    let refreshed = reading.refresh(&last);
+    assert_eq!(refreshed.cpu, last.cpu);
+    assert_eq!(
+        (refreshed.mem_used, refreshed.mem_total),
+        (last.mem_used, last.mem_total)
+    );
+    assert!((refreshed.disk_used - 0.25).abs() < 0.001);
+    assert_eq!(refreshed.disk_total, 400);
+    assert_eq!(refreshed.temp_c, Some(50.0));
+
+    let empty = Reading {
+        cpu: None,
+        mem: None,
+        disk: None,
+        temp_c: None,
+    };
+    assert_eq!(empty.refresh(&last), last);
 }
 
 #[test]
