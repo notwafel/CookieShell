@@ -1,6 +1,6 @@
 //! Which window id belongs to which surface role, plus panel lifecycle.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use iced::Task;
 use iced::window::Id;
@@ -30,6 +30,8 @@ pub enum Role {
 pub struct Registry {
     ids: HashMap<Role, Id>,
     reserved: HashMap<Id, Role>,
+    /// Ids asked to close; a late `ShellAppeared` must not adopt them.
+    closing: HashSet<Id>,
 }
 
 impl Registry {
@@ -81,6 +83,37 @@ impl Registry {
             }
         }
     }
+
+    /// Remove every id for `role`, mapped and pending, in close order.
+    pub fn take_role(&mut self, role: Role) -> Vec<Id> {
+        let mut ids = Vec::new();
+        if let Some(id) = self.ids.remove(&role) {
+            ids.push(id);
+        }
+        self.reserved.retain(|id, pending| {
+            if *pending == role {
+                ids.push(*id);
+                false
+            } else {
+                true
+            }
+        });
+        ids
+    }
+
+    /// Remember that `id` was asked to close before it appeared.
+    pub fn tombstone(&mut self, id: Id) {
+        self.closing.insert(id);
+    }
+
+    pub fn is_closing(&self, id: Id) -> bool {
+        self.closing.contains(&id)
+    }
+
+    /// Drop the tombstone once the id has appeared or closed.
+    pub fn clear_closing(&mut self, id: Id) {
+        self.closing.remove(&id);
+    }
 }
 
 /// What to do with a shell that just appeared.
@@ -96,6 +129,9 @@ pub(crate) enum ShellAction {
 
 /// Decide a newly appeared shell's fate from current state.
 pub(crate) fn appeared_action(app: &App, id: Id) -> ShellAction {
+    if app.registry.is_closing(id) {
+        return ShellAction::Close;
+    }
     if let Some(role) = app.registry.role(id) {
         if matches!(role, Role::Panel | Role::Scrim) && !app.panel.open {
             ShellAction::Close
@@ -131,19 +167,32 @@ pub fn close_panel(app: &mut App) -> Task<Message> {
 
 /// Resize the mapped panel to the current tab height.
 pub fn resize_panel(app: &mut App) -> Task<Message> {
-    match layout_change(app) {
-        Some(message) => Task::done(message),
-        None => Task::none(),
-    }
+    let Some(request) = resize_request(app) else {
+        return Task::none();
+    };
+    Task::done(Message::LayoutChange {
+        id: request.id,
+        anchor: Anchor::Top,
+        size: LayerSize::px(
+            app.cfg.island.width_expanded.max(1),
+            u32::from(request.height).max(1),
+        ),
+    })
 }
 
-/// Layout change for the mapped panel, if any.
-pub(crate) fn layout_change(app: &App) -> Option<Message> {
+/// Panel resize request: target id and the current tab's surface height.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct LayoutRequest {
+    pub id: Id,
+    pub height: u16,
+}
+
+/// The resize decision for a mapped panel, if one exists.
+pub(crate) fn resize_request(app: &App) -> Option<LayoutRequest> {
     let id = app.registry.get(Role::Panel)?;
-    Some(Message::LayoutChange {
+    Some(LayoutRequest {
         id,
-        anchor: Anchor::Top,
-        size: panel_size(app),
+        height: app.panel.height(),
     })
 }
 
@@ -176,17 +225,14 @@ fn spawn(app: &mut App, role: Role, settings: NewLayerShellSettings) -> Task<Mes
     Task::done(Message::NewLayerShell { settings, id })
 }
 
-fn close_target(registry: &Registry, role: Role) -> Option<Id> {
-    registry.get(role).or_else(|| registry.pending(role))
-}
-
 fn close_role(app: &mut App, role: Role) -> Task<Message> {
-    let id = close_target(&app.registry, role);
-    app.registry.set(role, None);
-    match id {
-        Some(id) => iced::window::close(id),
-        None => Task::none(),
+    let ids = app.registry.take_role(role);
+    let mut task = Task::none();
+    for id in ids {
+        app.registry.tombstone(id);
+        task = task.chain(iced::window::close(id));
     }
+    task
 }
 
 fn panel_settings(app: &App) -> NewLayerShellSettings {
@@ -278,14 +324,33 @@ mod tests {
     }
 
     #[test]
-    fn close_target_prefers_mapped_then_pending() {
+    fn take_role_returns_mapped_then_pending_ids() {
         let mut registry = Registry::default();
-        let pending = registry.reserve(Role::Scrim);
-        assert_eq!(close_target(&registry, Role::Scrim), Some(pending));
         let mapped = Id::unique();
-        registry.set(Role::Scrim, Some(mapped));
-        assert_eq!(close_target(&registry, Role::Scrim), Some(mapped));
-        assert_eq!(close_target(&registry, Role::Panel), None);
+        registry.set(Role::Panel, Some(mapped));
+        let pending = registry.reserve(Role::Panel);
+        assert_eq!(registry.take_role(Role::Panel), vec![mapped, pending]);
+        assert_eq!(registry.get(Role::Panel), None);
+        assert!(!registry.has_pending(Role::Panel));
+        assert!(registry.take_role(Role::Panel).is_empty());
+    }
+
+    #[test]
+    fn tombstoned_id_is_closed_before_any_fallback() {
+        let mut app = App::new(Config::default());
+        let id = Id::unique();
+        app.registry.tombstone(id);
+        assert_eq!(appeared_action(&app, id), ShellAction::Close);
+    }
+
+    #[test]
+    fn resize_request_requires_a_mapped_panel() {
+        let mut app = App::new(Config::default());
+        assert_eq!(resize_request(&app), None);
+        let id = app.registry.reserve(Role::Panel);
+        assert_eq!(resize_request(&app), None);
+        app.registry.set(Role::Panel, Some(id));
+        assert_eq!(resize_request(&app).map(|request| request.id), Some(id));
     }
 
     #[test]

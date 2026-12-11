@@ -11,7 +11,11 @@ use crate::util::time::bar_clock;
 
 pub fn shell_appeared(app: &mut App, info: ShellInfo) -> Task<Message> {
     let id = info.window;
-    match surfaces::appeared_action(app, id) {
+    let action = surfaces::appeared_action(app, id);
+    if action == ShellAction::Close {
+        app.registry.clear_closing(id);
+    }
+    match action {
         ShellAction::Map(role) => {
             app.registry.set(role, Some(id));
             if role == Role::Panel {
@@ -35,6 +39,7 @@ pub fn shell_appeared(app: &mut App, info: ShellInfo) -> Task<Message> {
 pub fn shell_closed(app: &mut App, id: Id) -> Task<Message> {
     let role = app.registry.role(id);
     app.registry.cancel(id);
+    app.registry.clear_closing(id);
     if let Some(role) = role {
         app.registry.set(role, None);
     }

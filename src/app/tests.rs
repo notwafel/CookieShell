@@ -245,23 +245,37 @@ fn unknown_shell_is_closed_once_bar_is_mapped() {
 }
 
 #[test]
-fn tab_switch_emits_layout_change_for_the_mapped_panel() {
-    use crate::app::surfaces::{layout_change, panel_size};
+fn tab_switch_requests_the_new_panel_height() {
+    use crate::app::surfaces::resize_request;
 
     let mut app = App::new(Config::default());
     let _ = app.update(Message::IslandToggle);
     let panel = app.registry.pending(Role::Panel).expect("panel reserved");
     let _ = app.update(Message::ShellAppeared(shell(panel)));
-    assert_eq!(app.registry.get(Role::Panel), Some(panel));
-    let before = panel_size(&app);
+
+    let before = resize_request(&app).expect("mapped panel").height;
+    assert_eq!(before, crate::tabs::Tab::Today.height());
 
     let _ = app.update(Message::IslandTab(crate::tabs::Tab::System));
-    let Some(Message::LayoutChange { id, anchor, size }) = layout_change(&app) else {
-        panic!("mapped panel must emit a layout change");
-    };
-    assert_eq!(id, panel);
-    assert_eq!(anchor, iced_exwlshell::reexport::Anchor::Top);
-    assert_ne!(size, before);
+    let after = resize_request(&app).expect("mapped panel");
+    assert_eq!(after.id, panel);
+    assert_eq!(after.height, crate::tabs::Tab::System.height());
+    assert_ne!(after.height, before);
+}
+
+#[test]
+fn appear_resize_uses_the_current_tab_height() {
+    use crate::app::surfaces::resize_request;
+
+    let mut app = App::new(Config::default());
+    let _ = app.update(Message::IslandToggle);
+    let panel = app.registry.pending(Role::Panel).expect("panel reserved");
+    let _ = app.update(Message::IslandTab(crate::tabs::Tab::About));
+    let _ = app.update(Message::ShellAppeared(shell(panel)));
+
+    let request = resize_request(&app).expect("mapped panel");
+    assert_eq!(request.id, panel);
+    assert_eq!(request.height, crate::tabs::Tab::About.height());
 }
 
 #[test]
@@ -278,6 +292,32 @@ fn fullscreen_closes_an_open_panel_and_scrim() {
     assert!(!app.panel.open);
     assert_eq!(app.registry.role(panel), None);
     assert_eq!(app.registry.role(scrim), None);
+}
+
+#[test]
+fn fullscreen_close_before_bar_exists_does_not_adopt_surfaces_as_the_bar() {
+    use crate::app::surfaces::{ShellAction, appeared_action};
+
+    let mut app = App::new(Config::default());
+    let _ = app.update(Message::IslandToggle);
+    let panel = app.registry.pending(Role::Panel).expect("panel reserved");
+    let scrim = app.registry.pending(Role::Scrim).expect("scrim reserved");
+    assert_eq!(app.registry.get(Role::Bar), None);
+
+    let _ = app.update(Message::Driftwm(StateSnapshot {
+        fullscreen: Some(ScreenWindow::default()),
+        ..Default::default()
+    }));
+    assert!(!app.panel.open);
+
+    for id in [panel, scrim] {
+        assert_eq!(appeared_action(&app, id), ShellAction::Close);
+        let _ = app.update(Message::ShellAppeared(shell(id)));
+        assert_eq!(app.registry.role(id), None);
+    }
+    assert_eq!(app.registry.get(Role::Bar), None);
+    assert_eq!(app.registry.get(Role::Panel), None);
+    assert_eq!(app.registry.get(Role::Scrim), None);
 }
 
 #[test]
