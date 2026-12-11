@@ -26,6 +26,7 @@ impl LeftModel {
             title: state
                 .title
                 .as_deref()
+                .filter(|title| !title.is_empty() && max_chars > 0)
                 .map(|title| truncate_at_chars(title, max_chars).into_owned()),
             offline: matches!(feed, FeedState::Offline),
         }
@@ -39,7 +40,7 @@ pub fn view(app: &App) -> Element<'_, Message> {
         &app.feed,
         app.cfg.desktops.max_title_chars,
     );
-    let spacing = u32::from((app.cfg.bar.padding / 2) as u16);
+    let spacing = u32::from((theme.metrics.bar_padding as u16) / 2);
 
     let mut zone = Row::new()
         .align_y(Alignment::Center)
@@ -173,5 +174,28 @@ mod tests {
         let m = LeftModel::from(&st, &FeedState::Live(Default::default()), 20);
         assert!(!m.offline);
         assert_eq!(m.title.as_deref(), Some("vim"));
+    }
+
+    #[test]
+    fn left_model_drops_empty_title_and_zero_width() {
+        let empty = DesktopState {
+            active: None,
+            views: Vec::new(),
+            title: Some(String::new()),
+            focused_app: None,
+        };
+        assert_eq!(
+            LeftModel::from(&empty, &FeedState::Live(Default::default()), 20).title,
+            None
+        );
+
+        let titled = DesktopState {
+            title: Some("vim".to_owned()),
+            ..empty
+        };
+        assert_eq!(
+            LeftModel::from(&titled, &FeedState::Live(Default::default()), 0).title,
+            None
+        );
     }
 }

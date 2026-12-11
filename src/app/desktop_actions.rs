@@ -77,7 +77,7 @@ pub fn switch_task(set: &DesktopSet, index: usize) -> Task<Message> {
     }
     let Some(path) = client::socket_path() else {
         tracing::warn!("driftwm socket path unavailable; desktop switch skipped");
-        return Task::none();
+        return Task::done(Message::DriftwmOffline);
     };
     Task::stream(futures::stream::once(apply(path, cmds)).filter_map(futures::future::ready))
 }

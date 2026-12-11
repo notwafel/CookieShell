@@ -29,7 +29,7 @@ impl App {
             panel: PanelState::default(),
             clock_date,
             clock_time,
-            idle_ticks: 0,
+            last_camera_change: None,
             last_camera: None,
             snap_sent: false,
         }
