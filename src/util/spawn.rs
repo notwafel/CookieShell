@@ -36,11 +36,18 @@ pub fn spawn_terminal(command: &str) -> io::Result<()> {
 }
 
 /// `$TERMINAL -e command`, or `alacritty -e command` when unset or blank.
+///
+/// shortcut: the terminal string is split on whitespace only, so quoted paths
+/// with spaces are not supported; upgrade to shell-word splitting if it matters.
 pub fn terminal_argv(terminal: Option<&str>, command: &str) -> Vec<String> {
     let terminal = terminal
-        .filter(|terminal| !terminal.trim().is_empty())
+        .map(str::trim)
+        .filter(|terminal| !terminal.is_empty())
         .unwrap_or("alacritty");
-    vec![terminal.to_owned(), "-e".to_owned(), command.to_owned()]
+    let mut argv: Vec<String> = terminal.split_whitespace().map(str::to_owned).collect();
+    argv.push("-e".to_owned());
+    argv.push(command.to_owned());
+    argv
 }
 
 #[cfg(test)]
@@ -52,6 +59,22 @@ mod tests {
         assert_eq!(
             terminal_argv(Some("kitty"), "btop"),
             ["kitty", "-e", "btop"]
+        );
+    }
+
+    #[test]
+    fn terminal_argv_keeps_terminal_flags() {
+        assert_eq!(
+            terminal_argv(Some("kitty --single-instance"), "btop"),
+            ["kitty", "--single-instance", "-e", "btop"]
+        );
+    }
+
+    #[test]
+    fn terminal_argv_handles_padded_input() {
+        assert_eq!(
+            terminal_argv(Some("  kitty   --single-instance  "), "btop"),
+            ["kitty", "--single-instance", "-e", "btop"]
         );
     }
 

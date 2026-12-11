@@ -95,6 +95,12 @@ impl Theme {
     /// one warning each.
     pub fn from_config(config: &Config) -> Self {
         let defaults = Bar::default();
+        // A non-finite TOML value would poison every metric derived from it.
+        let font_size = if config.bar.font_size.is_finite() {
+            config.bar.font_size
+        } else {
+            defaults.font_size
+        };
         Self {
             palette: Palette {
                 bg: color(
@@ -113,7 +119,7 @@ impl Theme {
             },
             text: TextStyle {
                 font: config.bar.font.clone(),
-                size: config.bar.font_size,
+                size: font_size,
             },
             metrics: Metrics {
                 bar_height: config.bar.height as f32,
@@ -123,8 +129,8 @@ impl Theme {
                 island_width_collapsed: config.island.width_collapsed as f32,
                 island_width_expanded: config.island.width_expanded as f32,
                 island_radius: config.island.radius as f32,
-                ring_size: (config.bar.font_size * 6.0).clamp(56.0, 96.0),
-                ring_stroke: (config.bar.font_size * 0.55).clamp(4.0, 10.0),
+                ring_size: (font_size * 6.0).clamp(56.0, 96.0),
+                ring_stroke: (font_size * 0.55).clamp(4.0, 10.0),
             },
         }
     }
@@ -172,5 +178,18 @@ mod tests {
         let theme = Theme::from_config(&config);
         assert_eq!(theme.metrics.ring_size, 96.0);
         assert_eq!(theme.metrics.ring_stroke, 10.0);
+    }
+
+    #[test]
+    fn non_finite_font_size_falls_back_to_the_default() {
+        let default = Bar::default().font_size;
+        for font_size in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
+            let mut config = Config::default();
+            config.bar.font_size = font_size;
+            let theme = Theme::from_config(&config);
+            assert_eq!(theme.text.size, default);
+            assert!((theme.metrics.ring_size - 78.0).abs() < 0.01);
+            assert!((theme.metrics.ring_stroke - 7.15).abs() < 0.01);
+        }
     }
 }

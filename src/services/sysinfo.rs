@@ -13,7 +13,6 @@ use crate::app::Message;
 use crate::services::ServiceState;
 
 mod disk;
-pub use disk::read_disk;
 
 /// Time between two polls while the System tab is open.
 pub const POLL: Duration = Duration::from_secs(2);

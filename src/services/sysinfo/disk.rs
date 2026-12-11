@@ -1,34 +1,12 @@
-//! Root filesystem usage from `df`: sync for tests, async for the stream.
+//! Root filesystem usage from `df` for the sysinfo stream.
 
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 use std::time::Duration;
 
 use super::parse_df;
 
 /// A `df` slower than this is treated as a failure.
 const TIMEOUT: Duration = Duration::from_secs(2);
-
-/// Root filesystem `(total, used)` bytes from `df`; `None` when it fails.
-///
-/// Synchronous variant kept for tests; the stream uses [`read_disk_async`].
-pub fn read_disk() -> Option<(u64, u64)> {
-    let output = match Command::new("df")
-        .args(["-P", "-B1", "/"])
-        .env("LC_ALL", "C")
-        .output()
-    {
-        Ok(output) => output,
-        Err(error) => {
-            tracing::warn!(%error, "df unavailable; disk reading skipped");
-            return None;
-        }
-    };
-    if !output.status.success() {
-        tracing::warn!(status = %output.status, "df failed; disk reading skipped");
-        return None;
-    }
-    parse_df(&String::from_utf8_lossy(&output.stdout))
-}
 
 /// Async disk read for the stream: no blocking worker, killed on timeout.
 ///
