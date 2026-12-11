@@ -42,9 +42,10 @@ pub fn spawn_terminal(command: &str) -> io::Result<()> {
 /// element.
 ///
 /// shortcut: the terminal string is split on whitespace only, so quoted paths
-/// with spaces are not supported, and terminals that do not accept `-e` are out
-/// of scope; upgrade to shell-word splitting and per-terminal flags if it
-/// matters.
+/// with spaces are not supported, and `$TERMINAL` must be a terminal whose `-e`
+/// takes a program plus its arguments (`alacritty`, `kitty`, `foot`, `xterm`,
+/// `st`). Terminals whose `-e` takes one shell string (`gnome-terminal`,
+/// `xfce4-terminal`) need per-terminal flags; upgrade if such a user appears.
 pub fn terminal_argv(terminal: Option<&str>, command: &str) -> Vec<String> {
     let terminal = terminal
         .map(str::trim)
