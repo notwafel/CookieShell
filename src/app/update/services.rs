@@ -36,7 +36,7 @@ pub fn driftwm(app: &mut App, snapshot: StateSnapshot) -> Task<Message> {
 
 pub fn driftwm_offline(app: &mut App) -> Task<Message> {
     app.feed = FeedState::Offline;
-    app.last_camera_change = None;
+    app.last_camera_change = Some(Instant::now());
     app.snap_sent = false;
     Task::none()
 }
@@ -46,7 +46,7 @@ pub fn config_reloaded(app: &mut App, cfg: Config) -> Task<Message> {
     app.theme = Theme::from_config(&cfg);
     app.desktop_set = DesktopSet::from_config(&cfg.desktops).with_output(&cfg.bar.output);
     app.desktop_state = app.desktop_set.views(&snapshot, app.desktop_state.active);
-    app.last_camera_change = None;
+    app.last_camera_change = Some(Instant::now());
     app.last_camera = None;
     app.snap_sent = false;
     app.cfg = cfg;

@@ -181,9 +181,10 @@ mod tests {
     #[test]
     fn camera_change_resets_snap_idle_timer() {
         let mut app = App::new(Config::default());
+        let before = Instant::now() - Duration::from_secs(10);
         app.snap_sent = true;
         app.last_camera = Some([0.0, 0.0]);
-        app.last_camera_change = Some(Instant::now() - Duration::from_secs(10));
+        app.last_camera_change = Some(before);
         let snapshot = StateSnapshot {
             camera: Some([100.0, 0.0]),
             ..Default::default()
@@ -191,13 +192,15 @@ mod tests {
         let _ = app.update(Message::Driftwm(snapshot));
         assert!(!app.snap_sent);
         assert_eq!(app.last_camera, Some([100.0, 0.0]));
-        assert!(app.last_camera_change.is_some());
+        let after = app.last_camera_change.unwrap();
+        assert!(after > before, "camera change restarts the idle clock");
     }
 
-    fn snap_app() -> App {
+    fn snap_app(idle_ms: u64) -> App {
         let mut cfg = Config::default();
         cfg.desktops.mode = "fixed".to_owned();
         cfg.desktops.snap_back = true;
+        cfg.desktops.idle_ms = idle_ms;
         cfg.desktops.items = vec![DesktopItem {
             name: "one".to_owned(),
             label: "1".to_owned(),
@@ -218,42 +221,40 @@ mod tests {
         app
     }
 
-    fn rewind(app: &mut App, millis: u64) {
-        app.last_camera_change = Some(Instant::now() - Duration::from_millis(millis));
+    #[test]
+    fn fixed_mode_does_not_snap_before_idle() {
+        let mut app = snap_app(60_000);
+        let _ = app.update(Message::Tick);
+        assert!(!app.snap_sent, "first tick must not snap");
     }
 
     #[test]
-    fn fixed_mode_snaps_only_after_real_idle() {
-        let mut app = snap_app();
-        let _ = app.update(Message::Tick);
-        assert!(!app.snap_sent, "first tick must not snap");
-
-        rewind(&mut app, 900);
+    fn fixed_mode_snaps_once_after_idle() {
+        let mut app = snap_app(0);
         let _ = app.update(Message::Tick);
         assert!(app.snap_sent, "past idle_ms the snap is sent once");
+        let after_snap = app.last_camera_change;
 
-        rewind(&mut app, 900);
-        let rewound = app.last_camera_change;
         let _ = app.update(Message::Tick);
-        assert_eq!(app.last_camera_change, rewound, "guard blocks a repeat");
+        assert_eq!(app.last_camera_change, after_snap, "guard blocks a repeat");
     }
 
     #[test]
     fn offline_resets_snap_guard_and_rearms() {
-        let mut app = snap_app();
-        rewind(&mut app, 900);
+        let mut app = snap_app(0);
         let _ = app.update(Message::Tick);
         assert!(app.snap_sent);
 
         let _ = app.update(Message::DriftwmOffline);
         assert!(!app.snap_sent);
-        assert!(app.last_camera_change.is_none());
 
+        // Reconnect with the same camera: the idle clock restarted at offline
+        // and must still drive a second snap attempt.
         let _ = app.update(Message::Driftwm(StateSnapshot {
             camera: Some([5000.0, 0.0]),
             ..Default::default()
         }));
-        rewind(&mut app, 900);
+        assert_eq!(app.last_camera, Some([5000.0, 0.0]));
         let _ = app.update(Message::Tick);
         assert!(app.snap_sent, "snap is attempted again after reconnect");
     }
