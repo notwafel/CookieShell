@@ -409,10 +409,10 @@ fn window_belongs_to_nearest_desktop() {
 #[test]
 fn active_desktop_has_hysteresis_beyond_radius() {
     let set = set_with_radius(&[(0.0,0.0), (2000.0,0.0)], 900.0);
-    let far = snap([1200.0,0.0], vec![]);
-    assert_eq!(set.views(&far, Some(0)).active, Some(0)); // 1200 > 900 -> keep
-    let near = snap([1400.0,0.0], vec![]);
-    assert_eq!(set.views(&near, Some(0)).active, Some(1));
+    let far = snap([1000.0,0.0], vec![]);
+    assert_eq!(set.views(&far, Some(0)).active, Some(0)); // nearest is 1000 > 900 -> keep
+    let near = snap([1200.0,0.0], vec![]);
+    assert_eq!(set.views(&near, Some(0)).active, Some(1)); // nearest is 800 <= 900 -> switch
 }
 
 #[test]

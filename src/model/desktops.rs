@@ -142,28 +142,16 @@ impl DesktopSet {
             .map(|(index, _)| index)
     }
 
-    /// Nearest desktop, held back by hysteresis: the camera keeps the previous
-    /// desktop until another one is closer by more than `active_radius`
-    /// (squared units), and stays there while outside every desktop's radius.
+    /// Nearest desktop, unless it is farther than `active_radius` from the
+    /// camera: then the previous active desktop is kept.
     fn active_index(&self, camera: [f64; 2], prev_active: Option<usize>) -> Option<usize> {
         let index = self.nearest(camera)?;
         let radius2 = self.active_radius * self.active_radius;
         let prev = prev_active.filter(|prev| *prev < self.items.len());
-        let nearest2 = squared_distance(camera, &self.items[index]);
-        if nearest2 > radius2 {
+        if squared_distance(camera, &self.items[index]) > radius2 {
             return prev;
         }
-        match prev {
-            Some(prev) if prev != index => {
-                let prev2 = squared_distance(camera, &self.items[prev]);
-                if prev2 - nearest2 > radius2 {
-                    Some(index)
-                } else {
-                    Some(prev)
-                }
-            }
-            _ => Some(index),
-        }
+        Some(index)
     }
 }
 
@@ -270,10 +258,10 @@ mod tests {
     #[test]
     fn active_desktop_has_hysteresis_beyond_radius() {
         let set = set_with_radius(&[(0.0, 0.0), (2000.0, 0.0)], 900.0);
-        let far = snap([1200.0, 0.0], vec![]);
-        assert_eq!(set.views(&far, Some(0)).active, Some(0)); // 1200 > 900 -> keep
-        let near = snap([1400.0, 0.0], vec![]);
-        assert_eq!(set.views(&near, Some(0)).active, Some(1));
+        let far = snap([1000.0, 0.0], vec![]);
+        assert_eq!(set.views(&far, Some(0)).active, Some(0)); // nearest is 1000 > 900 -> keep
+        let near = snap([1200.0, 0.0], vec![]);
+        assert_eq!(set.views(&near, Some(0)).active, Some(1)); // nearest is 800 <= 900 -> switch
     }
 
     #[test]
