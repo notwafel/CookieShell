@@ -1,5 +1,6 @@
 //! Panel tabs: one enum and one dispatch point for every tab body.
 
+pub mod about;
 pub mod system;
 pub mod today;
 
@@ -66,6 +67,7 @@ pub fn view(app: &App, tab: Tab) -> Element<'_, Message> {
     match tab {
         Tab::Today => today::view(app),
         Tab::System => system::view(app),
+        Tab::About => about::view(app),
         other => iced::widget::container(iced::widget::text(other.label())).into(),
     }
 }

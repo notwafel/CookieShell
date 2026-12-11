@@ -6,7 +6,7 @@ use std::time::Duration;
 use iced::Subscription;
 
 use crate::ipc;
-use crate::services::{sysinfo, weather};
+use crate::services::{hostinfo, sysinfo, weather};
 use crate::tabs::Tab;
 
 use super::{App, Message};
@@ -29,6 +29,8 @@ impl App {
             animation(self.island.settled()),
             weather,
             system_poll(self.panel.open, self.panel.tab),
+            host_poll(self.panel.open, self.panel.tab),
+            hostinfo::updates_subscription(),
             iced::event::listen_with(keyboard_event),
             iced::window::close_events().map(Message::ShellClosed),
         ])
@@ -39,6 +41,15 @@ impl App {
 fn system_poll(open: bool, tab: Tab) -> Subscription<Message> {
     if open && tab == Tab::System {
         sysinfo::subscription()
+    } else {
+        Subscription::none()
+    }
+}
+
+/// Uptime refreshes only while the About tab is the open one.
+fn host_poll(open: bool, tab: Tab) -> Subscription<Message> {
+    if open && tab == Tab::About {
+        hostinfo::uptime_subscription()
     } else {
         Subscription::none()
     }
@@ -80,5 +91,12 @@ mod tests {
         assert_eq!(system_poll(false, Tab::System).units(), 0);
         assert_eq!(system_poll(true, Tab::Today).units(), 0);
         assert_eq!(system_poll(true, Tab::System).units(), 1);
+    }
+
+    #[test]
+    fn uptime_polls_only_on_the_open_about_tab() {
+        assert_eq!(host_poll(false, Tab::About).units(), 0);
+        assert_eq!(host_poll(true, Tab::Today).units(), 0);
+        assert_eq!(host_poll(true, Tab::About).units(), 1);
     }
 }

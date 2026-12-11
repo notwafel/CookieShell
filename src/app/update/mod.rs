@@ -1,5 +1,6 @@
 //! Routes messages to the update module that owns them.
 
+mod about;
 mod core;
 mod desktop;
 mod panel;
@@ -19,6 +20,9 @@ pub fn update(app: &mut App, message: Message) -> Task<Message> {
         Message::Weather(weather) => services::weather(app, weather),
         Message::Sys(state) => system::snapshot(app, state),
         Message::SystemShortcut(action) => system::shortcut(app, action),
+        Message::HostUptime(secs) => about::uptime(app, secs),
+        Message::HostUpdates(count) => about::updates(app, count),
+        Message::AboutUpdate => about::update(app),
         Message::Event(event) => core::event(app, event),
         Message::Escape => core::escape(app),
         Message::Driftwm(snapshot) => services::driftwm(app, snapshot),

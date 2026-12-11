@@ -23,6 +23,7 @@ use crate::model::feed::FeedState;
 use crate::model::island::IslandState;
 use crate::model::panel::PanelState;
 use crate::services::ServiceState;
+use crate::services::hostinfo::HostInfo;
 use crate::services::sysinfo::Snapshot;
 use crate::services::weather::Weather;
 use crate::theme::Theme;
@@ -46,6 +47,8 @@ pub struct App {
     pub weather: Option<Weather>,
     /// Latest System tab poll; `Unavailable` renders every value as `—`.
     pub sys: ServiceState<Snapshot>,
+    /// Static host facts, read once at startup; uptime and updates refresh.
+    pub host: HostInfo,
     /// WiFi `(SSID, IP)`; stays `None` until Task 14 wires the service.
     pub wifi: Option<(String, String)>,
     /// Battery percentage; stays `None` until Task 16 wires the service.

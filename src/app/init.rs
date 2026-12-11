@@ -9,6 +9,7 @@ use crate::model::feed::FeedState;
 use crate::model::island::IslandState;
 use crate::model::panel::PanelState;
 use crate::services::ServiceState;
+use crate::services::hostinfo;
 use crate::theme::Theme;
 use crate::util::time::bar_clock;
 
@@ -33,6 +34,7 @@ impl App {
             island,
             weather: None,
             sys: ServiceState::Unavailable("waiting for the first sample"),
+            host: hostinfo::read(),
             wifi: None,
             battery: None,
             volume: None,
