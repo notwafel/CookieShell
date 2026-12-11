@@ -1,4 +1,5 @@
-//! Fixed-step spring integrator for animations.
+//! Spring integrator for animations; large frame deltas are clamped to stay
+//! stable.
 
 const STIFFNESS: f32 = 170.0;
 const DAMPING: f32 = 26.0;
@@ -23,7 +24,11 @@ impl Spring {
     }
 
     /// Advance by `dt` seconds; returns `true` once settled at `target`.
+    ///
+    /// `dt` is clamped to 1/30 s: a compositor hitch must not destabilise the
+    /// integrator.
     pub fn step(&mut self, target: f32, dt: f32) -> bool {
+        let dt = dt.min(1.0 / 30.0);
         let acceleration = -STIFFNESS * (self.value - target) - DAMPING * self.velocity;
         self.velocity += acceleration * dt;
         self.value += self.velocity * dt;
@@ -53,5 +58,17 @@ mod tests {
         assert!(frames < 120);
         assert!((s.value - 100.0).abs() < 0.5);
         assert!(peak <= 101.0, "overshoot: {peak}");
+    }
+
+    #[test]
+    fn spring_survives_large_deltas() {
+        let mut s = Spring::new(0.0);
+        let mut frames = 0;
+        while !s.step(100.0, 0.1) && frames < 600 {
+            frames += 1;
+            assert!(s.value.is_finite(), "diverged at frame {frames}");
+        }
+        assert!(s.value.is_finite());
+        assert!((s.value - 100.0).abs() < 0.5);
     }
 }

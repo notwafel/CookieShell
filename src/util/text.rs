@@ -4,7 +4,9 @@ use std::borrow::Cow;
 
 /// Truncate to at most `n` characters, ending in ` …` when it truncates.
 ///
-/// Counts characters, never bytes, so multi-byte text is never split.
+/// Counts characters, never bytes, so multi-byte text is never split. At
+/// degenerate widths the ellipsis is the only suffix: `n == 1` yields `"…"`
+/// and `n == 2` yields `" …"`.
 pub fn truncate_at_chars(text: &str, n: usize) -> Cow<'_, str> {
     if text.chars().count() <= n {
         return Cow::Borrowed(text);

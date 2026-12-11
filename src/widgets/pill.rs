@@ -5,8 +5,8 @@ use iced::{Background, Border, Color, Element};
 
 use crate::theme::Theme;
 
-/// A pill button. `active` fills it with the accent color; `on_press` may be
-/// `None` for a pill that is not interactive.
+/// A pill button. `active` tints the background with the accent color and uses
+/// accent text; `on_press` may be `None` for a pill that is not interactive.
 pub fn pill<'a, M: Clone + 'a>(
     content: impl Into<Element<'a, M>>,
     active: bool,
