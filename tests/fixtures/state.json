@@ -1,0 +1,45 @@
+{
+  "camera": [-960.0, -600.0],
+  "zoom": 1.0,
+  "layout": "English (US)",
+  "layout_short": "us",
+  "windows": [
+    {
+      "id": 3,
+      "app_id": "foot",
+      "title": "~",
+      "position": [0, 0],
+      "size": [800, 480],
+      "is_focused": true,
+      "is_widget": false,
+      "suspended": false,
+      "mode": "Normal",
+      "pid": 4242
+    },
+    {
+      "id": 7,
+      "app_id": "waybar",
+      "title": "widget",
+      "position": [100, -200],
+      "size": [320, 40],
+      "is_focused": false,
+      "is_widget": true,
+      "suspended": false,
+      "mode": "Normal",
+      "pid": 4300
+    }
+  ],
+  "outputs": [
+    {
+      "name": "DP-1",
+      "camera": [0, 0],
+      "zoom": 1.0,
+      "size": [2560, 1440],
+      "active": true,
+      "active_bookmark": null
+    }
+  ],
+  "fullscreen": { "id": 3, "position": [0, 0], "size": [800, 480], "pid": 4242 },
+  "pinned": [{ "id": 9, "position": [-500, 300], "size": [400, 300], "pid": 5000 }],
+  "active_bookmark": "work"
+}
