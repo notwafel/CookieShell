@@ -538,7 +538,9 @@ fn spring_converges_and_settles() {
   - `app::run(cfg: Config) -> iced_exwlshell::Result`
   - `model::feed::FeedState::{Offline, Live(StateSnapshot)}`; `FeedState::ingest(&mut self, StateSnapshot) -> bool` (true when changed)
   - `app::Message` core variants, declared in `app/message.rs`: `ShellAppeared(shell::ShellInfo)`, `ShellClosed(Id)`, `Driftwm(StateSnapshot)`, `DriftwmOffline`, `Tick`, `Event(iced::Event)`, `Escape`, `DesktopPressed(usize)`, `IslandToggle`, `IslandTab(tabs::Tab)`, `LyricsToggle`, `PanelDismiss`, `MenuDismiss`, `ConfigReloaded(Box<Config>)`. **Every later task adds its own variants to this same file** (`Ipc`, `Weather`, `Sys`, `Host`, `Audio`, `Network`, `Bt`, `Battery`, `Music`, `Lyrics`, `Tray`) — no task edits another task's variants.
-  - `app::surfaces::{Role, Registry}` with `role(id) -> Option<Role>`, `get(Role) -> Option<Id>`, `set(Role, Option<Id>)`
+  - `app::surfaces::{Role, Registry}` with `Role::{Bar, Panel, Scrim, Menu}`, `role(id) -> Option<Role>`, `get(Role) -> Option<Id>`, `set(Role, Option<Id>)`
+  - `tabs::mod::view(app: &App, tab: Tab) -> Element<Message>` — single dispatch point; every later tab task extends this match arm, so `surfaces/panel.rs` never changes for a new tab.
+  - `model::panel::PanelState { open: bool, tab: Tab, lyrics: bool }` with `toggle/open_tab/close` only (heights and tests land in Task 10).
   - `app::bar_layer_settings(&Config) -> LayerShellSettings`
 
 - [ ] **Step 1: Write failing tests**
@@ -577,7 +579,7 @@ fn offline_feed_keeps_ui_alive() {
 
 - [ ] **Step 3: Implement**
   - `app::run`: `iced_exwlshell::daemon(move || (App::new(cfg.clone()), Task::none()), "cookieshell-bar", App::update, App::view).subscription(App::subscription).on_new_shell(|info| Some(Message::ShellAppeared(info))).wl_settings(ExWlSettings { layer_settings: bar_layer_settings(&cfg), keep_compositor_alive: true, ..Default::default() }).run()`.
-  - `bar_layer_settings`: `anchor: Anchor::Top | Anchor::Left | Anchor::Right`, `layer: Layer::Top`, `size: LayerSize::fill_width(h)`, `exclusive_zone: h as i32` where `h = bar.height + bar.margin * 2`, `margin: Margin { top: bar.margin as i32, ..Default::default() }`, `start_mode: match output { Auto => StartMode::Active, Named(n) => StartMode::TargetScreen(n) }`, `keyboard_interactivity: KeyboardInteractivity::None`, `blur_option: BlurOption::FullRegion`, `namespace: Some("cookieshell-bar".into())`.
+  - `bar_layer_settings`: `anchor: Anchor::Top | Anchor::Left | Anchor::Right`, `layer: Layer::Top`, `size: LayerSize::fill_width(h)`, `exclusive_zone: h as i32` where `h = bar.height + bar.margin * 2`, `margin: Margin { top: bar.margin as i32, ..Default::default() }`, `start_mode: match output { Auto => StartMode::Active, Named(n) => StartMode::TargetScreen(n) }`, `keyboard_interactivity: KeyboardInteractivity::None`, `blur_option: BlurOption::FullRegion`. The bar's namespace comes from the `daemon` call (`"cookieshell-bar"`), not from this struct.
   - `App::update` router: `ShellAppeared` stores bar id; `ShellClosed` clears it and reopens the bar on the next `Tick` if `hide_on_fullscreen` is false or no fullscreen; `Driftwm`/`DriftwmOffline` update `feed` + `desktop_state`; `Tick` refreshes clock and requests redraw only if text changed.
   - `App::view(id)`: match `registry.role(id)`; `Role::Bar` → `surfaces::bar::view(self)`; others → placeholder `container(text(""))` until their task lands.
   - `App::subscription`: `Subscription::batch([ipc::subscribe::subscription(), iced::time::every(Duration::from_secs(1)).map(|_| Message::Tick), iced::event::listen().map(Message::Event)])`; `Message::Event` maps `Escape` to `Message::Escape`, window close to `ShellClosed`.
@@ -796,7 +798,7 @@ fn today_grid_marks_today() {
   - Scrim: full-screen minus bar, `Layer::Top`, `exclusive_zone: None`, `events_transparent: false`, `namespace: Some("cookieshell-scrim")`; `container(mouse_area(...).on_press(Message::PanelDismiss))`; opens with the panel, closes after it.
   - Close order: panel then scrim, both via `iced::window::close(id)`; registry entries cleared on `ShellClosed`.
   - `App::update(IslandToggle)` → open/close with scrim; `PanelDismiss`/`Escape` → close; `IslandTab(t)` → `open_tab` + `resize_panel` (surface resize via `LayoutChange`), no flicker (resize before content swap).
-  - Tab bar: four pills in `island.tabs` order (unknown tab names warn at config load and are skipped); active pill uses accent background; body dispatches to `tabs::today::view`.
+  - Tab bar: four pills in `island.tabs` order (unknown tab names warn at config load and are skipped); active pill uses accent background; body dispatches to `tabs::view(self, tab)`.
 
 - [ ] **Step 4: Verify** PASS; manual: open/close 20 times fast → exactly one panel, no leftovers (`driftwm msg state` `layers` list shows at most `cookieshell-bar,cookieshell-panel,cookieshell-scrim`); Escape closes; click outside closes; tab switch resizes.
 
@@ -906,6 +908,7 @@ fn uptime_is_humanized() {
   - `services::audio::{AudioState { volume: u8, muted: bool, mic_volume: u8, mic_muted: bool }, parse_wpctl_volume(&str) -> Option<(u8,bool)>, get() -> Result<AudioState>, set_volume(u8), set_muted(bool), set_mic_muted(bool)}`
   - `services::power::{Action::{Lock,Logout,Suspend,Reboot,Shutdown}, run(Action) -> Result<()>, needs_confirm(Action, &[String]) -> bool}`
   - `views::right::RightModel { wifi: Option<u8>, bt: bool, volume: Option<(u8,bool)>, battery: Option<(u8,bool)>, tray: Vec<TrayIcon> }`
+  - `surfaces::menu::{MenuEntry { label: String, enabled: bool, danger: bool, separator: bool, on_press: Option<Message> }, view(entries: &[MenuEntry], header: Option<(&str,&str)>) -> Element}` — the single renderer Task 17 reuses for tray menus.
 
 - [ ] **Step 1: Write failing tests**
 
