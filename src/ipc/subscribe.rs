@@ -1,6 +1,21 @@
 //! `subscribe` event stream and line parser.
 
+use std::path::PathBuf;
+use std::time::Duration;
+
+use futures::stream::{self, Stream};
+use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, Lines};
+use tokio::net::UnixStream;
+
+use crate::app::Message;
+use crate::ipc::client::socket_path;
 use crate::ipc::proto::StateSnapshot;
+
+/// Wait before reconnecting after a connect or read failure.
+const RETRY: Duration = Duration::from_secs(2);
+
+/// The request that turns a connection into a live event feed.
+const SUBSCRIBE_REQUEST: &str = "\"Subscribe\"\n";
 
 /// Parse one `subscribe` event (`{"State":{...}}`) or `state` reply
 /// (`{"Ok":{"State":{...}}}`); anything else yields `None`.
@@ -12,9 +27,99 @@ pub fn parse_event(line: &str) -> Option<StateSnapshot> {
     serde_json::from_value(state.clone()).ok()
 }
 
-/// Placeholder for the iced event stream; Task 6 fills in the body.
-pub fn subscription<Message>() -> iced::Subscription<Message> {
-    iced::Subscription::none()
+/// Live driftwm feed; reconnects after errors and never panics.
+// shortcut: no 30 Hz coalescing yet; add it only if window drags cause excessive redraws.
+pub fn subscription() -> iced::Subscription<Message> {
+    iced::Subscription::run(stream)
+}
+
+fn stream() -> impl Stream<Item = Message> {
+    stream::unfold(Feed::new(), |mut feed| async move {
+        let message = feed.next().await;
+        Some((message, feed))
+    })
+}
+
+struct Feed {
+    reader: Option<Lines<BufReader<UnixStream>>>,
+    path: Option<PathBuf>,
+    retry: bool,
+}
+
+impl Feed {
+    fn new() -> Self {
+        Self {
+            reader: None,
+            path: socket_path(),
+            retry: false,
+        }
+    }
+
+    #[cfg(test)]
+    fn at(path: PathBuf) -> Self {
+        Self {
+            reader: None,
+            path: Some(path),
+            retry: false,
+        }
+    }
+
+    async fn next(&mut self) -> Message {
+        if self.retry {
+            self.retry = false;
+            tokio::time::sleep(RETRY).await;
+        }
+        loop {
+            if self.reader.is_none() {
+                match connect(self.path.as_deref()).await {
+                    Some(reader) => self.reader = Some(reader),
+                    None => {
+                        tracing::warn!("driftwm feed offline; retrying");
+                        self.retry = true;
+                        return Message::DriftwmOffline;
+                    }
+                }
+            }
+            let Some(reader) = self.reader.as_mut() else {
+                continue;
+            };
+            match reader.next_line().await {
+                Ok(Some(line)) => {
+                    if let Some(snapshot) = parse_event(&line) {
+                        return Message::Driftwm(snapshot);
+                    }
+                }
+                Ok(None) => {
+                    self.reader = None;
+                    self.retry = true;
+                    tracing::warn!("driftwm closed the subscribe connection; retrying");
+                    return Message::DriftwmOffline;
+                }
+                Err(error) => {
+                    self.reader = None;
+                    self.retry = true;
+                    tracing::warn!(%error, "driftwm feed read failed; retrying");
+                    return Message::DriftwmOffline;
+                }
+            }
+        }
+    }
+}
+
+async fn connect(path: Option<&std::path::Path>) -> Option<Lines<BufReader<UnixStream>>> {
+    let path = path?;
+    let mut stream = match UnixStream::connect(path).await {
+        Ok(stream) => stream,
+        Err(error) => {
+            tracing::warn!(%error, path = %path.display(), "cannot connect to driftwm");
+            return None;
+        }
+    };
+    if let Err(error) = stream.write_all(SUBSCRIBE_REQUEST.as_bytes()).await {
+        tracing::warn!(%error, "cannot subscribe to driftwm");
+        return None;
+    }
+    Some(BufReader::new(stream).lines())
 }
 
 #[cfg(test)]
@@ -75,8 +180,27 @@ mod tests {
         assert_eq!(s.active_bookmark.as_deref(), Some("work"));
     }
 
-    #[test]
-    fn subscription_stub_is_empty() {
-        assert_eq!(subscription::<()>().units(), 0);
+    #[tokio::test]
+    async fn feed_subscribes_and_parses_first_state() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("ipc.sock");
+        let listener = tokio::net::UnixListener::bind(&path).unwrap();
+        let server = tokio::spawn(async move {
+            let (mut stream, _) = listener.accept().await.unwrap();
+            let mut request = String::new();
+            BufReader::new(&mut stream)
+                .read_line(&mut request)
+                .await
+                .unwrap();
+            assert_eq!(request, SUBSCRIBE_REQUEST);
+            stream
+                .write_all(b"{\"State\":{\"windows\":[]}}\n")
+                .await
+                .unwrap();
+        });
+
+        let mut feed = Feed::at(path);
+        assert!(matches!(feed.next().await, Message::Driftwm(_)));
+        server.await.unwrap();
     }
 }

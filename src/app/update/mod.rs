@@ -1,0 +1,30 @@
+//! Routes messages to the update module that owns them.
+
+mod core;
+mod desktop;
+mod panel;
+mod services;
+
+use iced::Task;
+
+use super::{App, Message};
+
+pub fn update(app: &mut App, message: Message) -> Task<Message> {
+    match message {
+        Message::ShellAppeared(info) => core::shell_appeared(app, info),
+        Message::ShellClosed(id) => core::shell_closed(app, id),
+        Message::Tick => core::tick(app),
+        Message::Event(event) => core::event(app, event),
+        Message::Escape => core::escape(app),
+        Message::Driftwm(snapshot) => services::driftwm(app, snapshot),
+        Message::DriftwmOffline => services::driftwm_offline(app),
+        Message::ConfigReloaded(cfg) => services::config_reloaded(app, *cfg),
+        Message::DesktopPressed(index) => desktop::pressed(app, index),
+        Message::IslandToggle => panel::island_toggle(app),
+        Message::IslandTab(tab) => panel::island_tab(app, tab),
+        Message::LyricsToggle => panel::lyrics_toggle(app),
+        Message::PanelDismiss => panel::panel_dismiss(app),
+        Message::MenuDismiss => panel::menu_dismiss(app),
+        _ => Task::none(),
+    }
+}

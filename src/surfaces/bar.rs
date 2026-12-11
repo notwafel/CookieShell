@@ -1,0 +1,40 @@
+//! The bar surface: left zone, collapsed island and right zone.
+
+use iced::widget::{container, row};
+use iced::{Alignment, Background, Border, Element, Length};
+
+use crate::app::{App, Message};
+use crate::views;
+
+pub fn view(app: &App) -> Element<'_, Message> {
+    let theme = &app.theme;
+    let bg = theme.palette.bg;
+    let border = theme.palette.border;
+    let radius = theme.metrics.bar_radius;
+    let padding = app.cfg.bar.padding as u16;
+
+    let content = row![
+        views::left::view(app),
+        container(views::island::collapsed(app))
+            .center_x(Length::Fill)
+            .width(Length::Fill),
+        views::right::view(app),
+    ]
+    .align_y(Alignment::Center)
+    .spacing(u32::from(padding / 2));
+
+    container(content)
+        .padding([0, padding])
+        .width(Length::Fill)
+        .height(Length::Fixed(app.cfg.bar.height as f32))
+        .style(move |_theme| container::Style {
+            background: Some(Background::Color(bg)),
+            border: Border {
+                color: border,
+                width: 1.0,
+                radius: radius.into(),
+            },
+            ..container::Style::default()
+        })
+        .into()
+}
