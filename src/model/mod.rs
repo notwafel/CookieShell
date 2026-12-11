@@ -2,8 +2,10 @@
 
 pub mod desktops;
 pub mod feed;
+pub mod island;
 pub mod panel;
 
 pub use desktops::{DesktopSet, DesktopState, DesktopView};
 pub use feed::FeedState;
+pub use island::{IslandModel, IslandState};
 pub use panel::PanelState;

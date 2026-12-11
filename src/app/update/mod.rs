@@ -14,6 +14,8 @@ pub fn update(app: &mut App, message: Message) -> Task<Message> {
         Message::ShellAppeared(info) => core::shell_appeared(app, info),
         Message::ShellClosed(id) => core::shell_closed(app, id),
         Message::Tick => Task::batch([core::tick(app), desktop::tick(app)]),
+        Message::AnimationTick => core::animation_tick(app),
+        Message::Weather(weather) => services::weather(app, weather),
         Message::Event(event) => core::event(app, event),
         Message::Escape => core::escape(app),
         Message::Driftwm(snapshot) => services::driftwm(app, snapshot),

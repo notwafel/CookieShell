@@ -11,6 +11,7 @@ use crate::ipc::proto::StateSnapshot;
 use crate::ipc::server::Request;
 use crate::model::desktops::DesktopSet;
 use crate::model::feed::FeedState;
+use crate::services::weather::Weather;
 use crate::tabs::Tab;
 use crate::theme::Theme;
 
@@ -41,6 +42,12 @@ pub fn driftwm_offline(app: &mut App) -> Task<Message> {
     app.feed = FeedState::Offline;
     app.last_camera_change = Some(Instant::now());
     app.snap_sent = false;
+    Task::none()
+}
+
+/// Latest weather fetch; `None` hides the label until the next success.
+pub fn weather(app: &mut App, weather: Option<Weather>) -> Task<Message> {
+    app.weather = weather;
     Task::none()
 }
 

@@ -4,6 +4,7 @@ use iced::widget::{container, row};
 use iced::{Alignment, Background, Border, Element, Length};
 
 use crate::app::{App, Message};
+use crate::model::island::IslandModel;
 use crate::views;
 
 pub fn view(app: &App) -> Element<'_, Message> {
@@ -12,12 +13,11 @@ pub fn view(app: &App) -> Element<'_, Message> {
     let border = theme.palette.border;
     let radius = theme.metrics.bar_radius;
     let padding = theme.metrics.bar_padding as u16;
+    let island = IslandModel::from_app(app);
 
     let content = row![
         views::left::view(app),
-        container(views::island::collapsed(app))
-            .center_x(Length::Fill)
-            .width(Length::Fill),
+        container(views::island::collapsed(&island, theme)).center_x(Length::Fill),
         views::right::view(app),
     ]
     .align_y(Alignment::Center)

@@ -17,6 +17,9 @@ pub enum Message {
     Driftwm(StateSnapshot),
     DriftwmOffline,
     Tick,
+    /// 16 ms frame while the island width is animating.
+    AnimationTick,
+    Weather(Option<crate::services::weather::Weather>),
     Event(iced::Event),
     Escape,
     DesktopPressed(usize),

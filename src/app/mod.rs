@@ -20,7 +20,9 @@ use iced_exwlshell::shell::ShellType;
 use crate::config::Config;
 use crate::model::desktops::{DesktopSet, DesktopState};
 use crate::model::feed::FeedState;
+use crate::model::island::IslandState;
 use crate::model::panel::PanelState;
+use crate::services::weather::Weather;
 use crate::theme::Theme;
 
 pub use message::Message;
@@ -38,6 +40,10 @@ pub struct App {
     pub desktop_set: DesktopSet,
     pub desktop_state: DesktopState,
     pub panel: PanelState,
+    pub island: IslandState,
+    pub weather: Option<Weather>,
+    /// Audio volume in percent; stays `None` until Task 13 wires the service.
+    pub volume: Option<u8>,
     pub clock_date: String,
     pub clock_time: String,
     /// Instant of the last camera change; drives fixed-mode snap-back.

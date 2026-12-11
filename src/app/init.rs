@@ -6,6 +6,7 @@ use crate::config::Config;
 use crate::ipc::proto::StateSnapshot;
 use crate::model::desktops::DesktopSet;
 use crate::model::feed::FeedState;
+use crate::model::island::IslandState;
 use crate::model::panel::PanelState;
 use crate::theme::Theme;
 use crate::util::time::bar_clock;
@@ -19,6 +20,7 @@ impl App {
         let desktop_set = DesktopSet::from_config(&cfg.desktops).with_output(&cfg.bar.output);
         let desktop_state = desktop_set.views(&StateSnapshot::default(), None);
         let (clock_date, clock_time) = bar_clock(&Local::now());
+        let island = IslandState::new(cfg.island.width_collapsed as f32);
         Self {
             cfg,
             theme,
@@ -27,6 +29,9 @@ impl App {
             desktop_set,
             desktop_state,
             panel: PanelState::default(),
+            island,
+            weather: None,
+            volume: None,
             clock_date,
             clock_time,
             last_camera_change: None,

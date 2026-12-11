@@ -50,9 +50,15 @@ pub fn event(_app: &mut App, event: iced::Event) -> Task<Message> {
     }
 }
 
-pub fn escape(app: &mut App) -> Task<Message> {
-    app.panel.close();
+/// One 16 ms island frame; the message itself requests a redraw.
+pub fn animation_tick(app: &mut App) -> Task<Message> {
+    const FRAME: f32 = 1.0 / 60.0;
+    app.island.update(FRAME);
     Task::none()
+}
+
+pub fn escape(app: &mut App) -> Task<Message> {
+    super::panel::panel_dismiss(app)
 }
 
 fn reopen_bar(app: &mut App) -> Task<Message> {
