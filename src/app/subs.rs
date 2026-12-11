@@ -13,8 +13,20 @@ impl App {
         Subscription::batch([
             ipc::subscribe::subscription(),
             iced::time::every(Duration::from_secs(1)).map(|_| Message::Tick),
-            iced::event::listen().map(Message::Event),
+            iced::event::listen_with(keyboard_event),
             iced::window::close_events().map(Message::ShellClosed),
         ])
+    }
+}
+
+fn keyboard_event(
+    event: iced::Event,
+    _status: iced::event::Status,
+    _window: iced::window::Id,
+) -> Option<Message> {
+    if matches!(&event, iced::Event::Keyboard(_)) {
+        Some(Message::Event(event))
+    } else {
+        None
     }
 }

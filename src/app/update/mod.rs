@@ -25,6 +25,9 @@ pub fn update(app: &mut App, message: Message) -> Task<Message> {
         Message::LyricsToggle => panel::lyrics_toggle(app),
         Message::PanelDismiss => panel::panel_dismiss(app),
         Message::MenuDismiss => panel::menu_dismiss(app),
-        _ => Task::none(),
+        other => {
+            tracing::warn!("unrouted message: {other:?}");
+            Task::none()
+        }
     }
 }

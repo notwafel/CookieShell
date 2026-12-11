@@ -113,6 +113,9 @@ pub fn reload_kind(old: &Config, new: &Config) -> ReloadKind {
     if old.bar.height != new.bar.height {
         return ReloadKind::NeedsRestart("bar.height");
     }
+    if old.bar.margin != new.bar.margin {
+        return ReloadKind::NeedsRestart("bar.margin");
+    }
     if old.bar.output != new.bar.output {
         return ReloadKind::NeedsRestart("bar.output");
     }
@@ -226,6 +229,14 @@ mod tests {
         b = a.clone();
         b.bar.foreground = "#ffffff".into();
         assert_eq!(reload_kind(&a, &b), ReloadKind::Live);
+    }
+
+    #[test]
+    fn reload_kind_flags_margin() {
+        let a = Config::default();
+        let mut b = a.clone();
+        b.bar.margin = 12;
+        assert_eq!(reload_kind(&a, &b), ReloadKind::NeedsRestart("bar.margin"));
     }
 
     #[test]

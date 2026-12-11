@@ -11,7 +11,7 @@ pub fn view(app: &App) -> Element<'_, Message> {
     let bg = theme.palette.bg;
     let border = theme.palette.border;
     let radius = theme.metrics.bar_radius;
-    let padding = app.cfg.bar.padding as u16;
+    let padding = theme.metrics.bar_padding as u16;
 
     let content = row![
         views::left::view(app),
@@ -26,7 +26,7 @@ pub fn view(app: &App) -> Element<'_, Message> {
     container(content)
         .padding([0, padding])
         .width(Length::Fill)
-        .height(Length::Fixed(app.cfg.bar.height as f32))
+        .height(Length::Fixed(theme.metrics.bar_height))
         .style(move |_theme| container::Style {
             background: Some(Background::Color(bg)),
             border: Border {

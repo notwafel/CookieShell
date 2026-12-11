@@ -18,7 +18,7 @@
 - **File discipline:** one responsibility per file, target ≤ 300 lines. When a file passes 300 lines, split by concern in the same task; never let `main.rs` or `app.rs` grow past 200 lines.
 - Blur: `BlurOption::FullRegion` per surface. Window-rule fallback is documentation only, never required.
 - Config: `$XDG_CONFIG_HOME/cookieshell/config.toml` (default `~/.config/cookieshell/config.toml`). Missing file = defaults. Parse error = keep last good config + log warning.
-- Hot reload live: colors, module visibility, desktops, weather coords, lyrics offset, `max_title_chars`, `tray.mode`. Restart-required: `bar.height`, `bar.output`, `bar.font`, `bar.font_size`, `island.width_*`.
+- Hot reload live: colors, module visibility, desktops, weather coords, lyrics offset, `max_title_chars`, `tray.mode`. Restart-required: `bar.height`, `bar.margin`, `bar.output`, `bar.font`, `bar.font_size`, `island.width_*`.
 - Every task ends green: `./scripts/dev.sh fmt --check`, `./scripts/dev.sh clippy --all-targets -- -D warnings`, `./scripts/dev.sh test`.
 - Commits: Conventional Commits (`feat:`, `fix:`, `refactor:`, `test:`, `chore:`).
 
@@ -562,7 +562,7 @@ fn bar_settings_match_config() {
     let mut cfg = Config::default();
     cfg.bar.height = 40; cfg.bar.margin = 6;
     let s = app::bar_layer_settings(&cfg);
-    assert_eq!(s.exclusive_zone, 52);
+    assert_eq!(s.exclusive_zone, 40);
     assert_eq!(s.margin.top, 6);
 }
 
@@ -579,7 +579,7 @@ fn offline_feed_keeps_ui_alive() {
 
 - [ ] **Step 3: Implement**
   - `app::run`: `iced_exwlshell::daemon(move || (App::new(cfg.clone()), Task::none()), "cookieshell-bar", App::update, App::view).subscription(App::subscription).on_new_shell(|info| Some(Message::ShellAppeared(info))).wl_settings(ExWlSettings { layer_settings: bar_layer_settings(&cfg), keep_compositor_alive: true, ..Default::default() }).run()`.
-  - `bar_layer_settings`: `anchor: Anchor::Top | Anchor::Left | Anchor::Right`, `layer: Layer::Top`, `size: LayerSize::fill_width(h)`, `exclusive_zone: h as i32` where `h = bar.height + bar.margin * 2`, `margin: Margin { top: bar.margin as i32, ..Default::default() }`, `start_mode: match output { Auto => StartMode::Active, Named(n) => StartMode::TargetScreen(n) }`, `keyboard_interactivity: KeyboardInteractivity::None`, `blur_option: BlurOption::FullRegion`. The bar's namespace comes from the `daemon` call (`"cookieshell-bar"`), not from this struct.
+  - `bar_layer_settings`: `anchor: Anchor::Top | Anchor::Left | Anchor::Right`, `layer: Layer::Top`, `size: LayerSize::fill_width(bar.height)`, `exclusive_zone: bar.height as i32`, `margin: Margin { top: bar.margin as i32, ..Default::default() }` (smithay reserves `exclusive_zone + margin.top`, so the bar spans `[margin, margin + height]`), `start_mode: match output { Auto => StartMode::Active, Named(n) => StartMode::TargetScreen(n) }`, `keyboard_interactivity: KeyboardInteractivity::None`, `blur_option: BlurOption::FullRegion`. The bar's namespace comes from the `daemon` call (`"cookieshell-bar"`), not from this struct.
   - `App::update` router: `ShellAppeared` stores bar id; `ShellClosed` clears it and reopens the bar on the next `Tick` if `hide_on_fullscreen` is false or no fullscreen; `Driftwm`/`DriftwmOffline` update `feed` + `desktop_state`; `Tick` refreshes clock and requests redraw only if text changed.
   - `App::view(id)`: match `registry.role(id)`; `Role::Bar` → `surfaces::bar::view(self)`; others → placeholder `container(text(""))` until their task lands.
   - `App::subscription`: `Subscription::batch([ipc::subscribe::subscription(), iced::time::every(Duration::from_secs(1)).map(|_| Message::Tick), iced::event::listen().map(Message::Event)])`; `Message::Event` maps `Escape` to `Message::Escape`, window close to `ShellClosed`.

@@ -5,12 +5,15 @@ use iced::window::Id;
 use iced_exwlshell::reexport::{NewLayerShellSettings, OutputOption};
 use iced_exwlshell::shell::ShellInfo;
 
-use crate::app::{App, Message, Role, bar_layer_settings};
+use crate::app::{App, BAR_NAMESPACE, Message, Role, bar_layer_settings};
 use crate::util::time::bar_clock;
 
 pub fn shell_appeared(app: &mut App, info: ShellInfo) -> Task<Message> {
-    if app.registry.get(Role::Bar).is_none() {
-        app.registry.set(Role::Bar, Some(info.window));
+    let id = info.window;
+    if let Some(role) = app.registry.role(id) {
+        app.registry.set(role, Some(id));
+    } else if app.registry.get(Role::Bar).is_none() && !app.registry.has_pending(Role::Bar) {
+        app.registry.set(Role::Bar, Some(id));
     }
     Task::none()
 }
@@ -24,11 +27,16 @@ pub fn shell_closed(app: &mut App, id: Id) -> Task<Message> {
 
 pub fn tick(app: &mut App) -> Task<Message> {
     let (date, time) = bar_clock(&chrono::Local::now());
-    if date != app.clock_date || time != app.clock_time {
+    let changed = date != app.clock_date || time != app.clock_time;
+    if changed {
         app.clock_date = date;
         app.clock_time = time;
     }
-    reopen_bar(app)
+    let redraw = match (changed, app.registry.get(Role::Bar)) {
+        (true, Some(id)) => Task::done(Message::RedrawWindow(id)),
+        _ => Task::none(),
+    };
+    Task::batch([redraw, reopen_bar(app)])
 }
 
 pub fn event(_app: &mut App, event: iced::Event) -> Task<Message> {
@@ -67,7 +75,7 @@ fn reopen_bar(app: &mut App) -> Task<Message> {
             keyboard_interactivity: settings.keyboard_interactivity,
             output_option: output_option(&app.cfg.bar.output),
             events_transparent: settings.events_transparent,
-            namespace: Some("cookieshell-bar".to_owned()),
+            namespace: Some(BAR_NAMESPACE.to_owned()),
             blur_option: settings.blur_option,
         },
         id,

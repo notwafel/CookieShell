@@ -6,6 +6,7 @@
 fn main() -> std::process::ExitCode {
     match cookieshell::cli::parse(&std::env::args().skip(1).collect::<Vec<_>>()) {
         Ok(cookieshell::cli::Command::Run) => {
+            cookieshell::util::logging::init();
             let (cfg, warnings) =
                 cookieshell::config::load_or_default(&cookieshell::config::path());
             for warning in warnings {
