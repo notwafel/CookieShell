@@ -26,8 +26,8 @@ pub enum Message {
     Weather(Option<Weather>),
     Sys(ServiceState<Snapshot>),
     SystemShortcut(Action),
-    /// Fresh uptime seconds while the About tab is open.
-    HostUptime(u64),
+    /// Fresh uptime seconds while the About tab is open; `None` when unreadable.
+    HostUptime(Option<u64>),
     /// `checkupdates` count; `None` when unavailable.
     HostUpdates(Option<u32>),
     /// Open the configured terminal on the system update.

@@ -19,59 +19,33 @@ pub fn view(app: &App) -> Element<'_, Message> {
     let theme = &app.theme;
     let host = &app.host;
 
-    let header = row![
-        distro_badge(host, theme),
-        column![
-            text(host.distro.clone())
-                .size(theme.text.size + 6.0)
-                .color(theme.palette.fg),
-            text(value_or_dash(&host.hostname))
-                .size(theme.text.size - 1.0)
-                .color(theme.palette.muted),
-        ]
-        .spacing(2),
-    ]
-    .spacing(12)
-    .align_y(Alignment::Center);
+    let title = text(distro_label(host))
+        .size(theme.text.size + 6.0)
+        .color(theme.palette.fg);
+    let header: Element<'_, Message> = match distro_badge(host, theme) {
+        Some(badge) => row![badge, title]
+            .spacing(12)
+            .align_y(Alignment::Center)
+            .into(),
+        None => title.into(),
+    };
 
     let facts = column![
-        fact("Distro", distro_label(host), true, theme),
-        fact(
-            "Kernel",
-            value_or_dash(&host.kernel),
-            !host.kernel.is_empty(),
-            theme
-        ),
-        fact(
-            "Hostname",
-            value_or_dash(&host.hostname),
-            !host.hostname.is_empty(),
-            theme
-        ),
-        fact(
-            "Session",
-            value_or_dash(&host.session),
-            !host.session.is_empty(),
-            theme
-        ),
+        fact("Kernel", value_or_dash(&host.kernel), theme),
+        fact("Hostname", value_or_dash(&host.hostname), theme),
+        fact("Session", value_or_dash(&host.session), theme),
         fact(
             "driftwm",
             host.driftwm.clone().unwrap_or_else(|| DASH.to_owned()),
-            host.driftwm.is_some(),
             theme
         ),
-        fact("Shell", host.shell_version.clone(), true, theme),
-        fact("Uptime", format_uptime(host.uptime_secs), true, theme),
+        fact("Shell", host.shell_version.clone(), theme),
+        fact("Uptime", uptime_label(host.uptime_secs), theme),
     ]
     .spacing(4);
 
     let updates = row![
-        fact(
-            "Updates",
-            updates_label(host.updates),
-            host.updates.is_some(),
-            theme
-        ),
+        fact("Updates", updates_label(host.updates), theme),
         container(text("")).width(Length::Fill),
         pill(
             text("Update").size(theme.text.size),
@@ -89,7 +63,7 @@ pub fn view(app: &App) -> Element<'_, Message> {
         .into()
 }
 
-/// Embedded icon for a known distro; `None` renders the generic glyph.
+/// Embedded icon for a known distro; `None` when there is no asset.
 fn distro_icon(distro: &str) -> Option<&'static [u8]> {
     distro
         .to_ascii_lowercase()
@@ -97,16 +71,16 @@ fn distro_icon(distro: &str) -> Option<&'static [u8]> {
         .then_some(icon::ARCH)
 }
 
-fn distro_badge<'a>(host: &HostInfo, theme: &Theme) -> Element<'a, Message> {
-    match distro_icon(&host.distro) {
-        Some(bytes) => icon(bytes, 40.0, theme.palette.accent),
-        None => text("🐧").size(36.0).color(theme.palette.accent).into(),
-    }
+/// Arch icon when the distro name says Arch; unknown distros get no icon.
+///
+/// shortcut: a real distro icon map is polish; add assets when they land.
+fn distro_badge<'a>(host: &HostInfo, theme: &Theme) -> Option<Element<'a, Message>> {
+    distro_icon(&host.distro).map(|bytes| icon(bytes, 40.0, theme.palette.accent))
 }
 
-/// `distro version`, or just the distro when it has no version.
+/// Distro name with the version appended only when the name lacks it.
 fn distro_label(host: &HostInfo) -> String {
-    if host.version.is_empty() {
+    if host.version.is_empty() || host.distro.contains(&host.version) {
         host.distro.clone()
     } else {
         format!("{} {}", host.distro, host.version)
@@ -121,6 +95,12 @@ fn value_or_dash(value: &str) -> String {
     }
 }
 
+fn uptime_label(uptime_secs: Option<u64>) -> String {
+    uptime_secs
+        .map(format_uptime)
+        .unwrap_or_else(|| DASH.to_owned())
+}
+
 fn updates_label(updates: Option<u32>) -> String {
     match updates {
         Some(0) => "up to date".to_owned(),
@@ -129,12 +109,12 @@ fn updates_label(updates: Option<u32>) -> String {
     }
 }
 
-/// One two-column key/value row; `known` picks the foreground color.
-fn fact<'a>(label: &'a str, value: String, known: bool, theme: &Theme) -> Element<'a, Message> {
-    let value_color = if known {
-        theme.palette.fg
-    } else {
+/// One two-column key/value row; `—` values use the muted color.
+fn fact<'a>(label: &'a str, value: String, theme: &Theme) -> Element<'a, Message> {
+    let value_color = if value == DASH {
         theme.palette.muted
+    } else {
+        theme.palette.fg
     };
     row![
         container(
@@ -142,7 +122,7 @@ fn fact<'a>(label: &'a str, value: String, known: bool, theme: &Theme) -> Elemen
                 .size(theme.text.size - 1.0)
                 .color(theme.palette.muted)
         )
-        .width(Length::Fixed(88.0)),
+        .width(Length::Fixed(theme.text.size * 7.0)),
         text(value).size(theme.text.size).color(value_color),
     ]
     .spacing(8)
@@ -154,12 +134,37 @@ fn fact<'a>(label: &'a str, value: String, known: bool, theme: &Theme) -> Elemen
 mod tests {
     use super::*;
 
+    fn host() -> HostInfo {
+        HostInfo {
+            distro: "Arch Linux".to_owned(),
+            version: "rolling".to_owned(),
+            kernel: String::new(),
+            hostname: String::new(),
+            uptime_secs: None,
+            session: String::new(),
+            driftwm: None,
+            shell_version: "0.1.0".to_owned(),
+            updates: None,
+        }
+    }
+
     #[test]
     fn distro_icon_matches_arch_only() {
         assert_eq!(distro_icon("Arch Linux"), Some(icon::ARCH));
         assert_eq!(distro_icon("arch"), Some(icon::ARCH));
         assert!(distro_icon("Fedora Linux").is_none());
         assert!(distro_icon("Linux").is_none());
+    }
+
+    #[test]
+    fn distro_label_does_not_repeat_the_version() {
+        let mut host = host();
+        assert_eq!(distro_label(&host), "Arch Linux rolling");
+        host.distro = "Debian GNU/Linux 12 (bookworm)".to_owned();
+        host.version = "12".to_owned();
+        assert_eq!(distro_label(&host), "Debian GNU/Linux 12 (bookworm)");
+        host.version = String::new();
+        assert_eq!(distro_label(&host), host.distro);
     }
 
     #[test]
@@ -170,20 +175,15 @@ mod tests {
     }
 
     #[test]
+    fn uptime_label_hides_an_unreadable_uptime() {
+        assert_eq!(uptime_label(None), DASH);
+        assert_eq!(uptime_label(Some(0)), "0m");
+        assert_eq!(uptime_label(Some(3660)), "1h 1m");
+    }
+
+    #[test]
     fn unknown_values_render_a_dash() {
         assert_eq!(value_or_dash(""), DASH);
         assert_eq!(value_or_dash("6.1.1"), "6.1.1");
-        let host = HostInfo {
-            distro: "Arch Linux".to_owned(),
-            version: String::new(),
-            kernel: String::new(),
-            hostname: String::new(),
-            uptime_secs: 0,
-            session: String::new(),
-            driftwm: None,
-            shell_version: "0.1.0".to_owned(),
-            updates: None,
-        };
-        assert_eq!(distro_label(&host), "Arch Linux");
     }
 }

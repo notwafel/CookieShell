@@ -16,12 +16,16 @@ mod updates;
 const OS_RELEASE: &str = "/etc/os-release";
 const PROC_UPTIME: &str = "/proc/uptime";
 const PROC_HOSTNAME: &str = "/proc/sys/kernel/hostname";
+const PROC_OSRELEASE: &str = "/proc/sys/kernel/osrelease";
 
 /// Time between two uptime reads while the About tab is open.
 pub const UPTIME_POLL: Duration = Duration::from_secs(30);
 
 /// Time between two `checkupdates` runs.
 pub const UPDATES_REFRESH: Duration = Duration::from_secs(6 * 60 * 60);
+
+/// Deadline for the one `driftwm --version` probe at startup.
+const PROBE_TIMEOUT: Duration = Duration::from_millis(500);
 
 /// Everything the About tab shows.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -30,12 +34,12 @@ pub struct HostInfo {
     pub distro: String,
     /// `VERSION_ID`, else `VERSION`; empty when neither exists.
     pub version: String,
-    /// `uname -r`; empty when it failed.
+    /// `/proc/sys/kernel/osrelease`; empty when unreadable.
     pub kernel: String,
     /// `/proc/sys/kernel/hostname`; empty when unreadable.
     pub hostname: String,
-    /// Whole seconds from `/proc/uptime`.
-    pub uptime_secs: u64,
+    /// Whole seconds from `/proc/uptime`; `None` when unreadable.
+    pub uptime_secs: Option<u64>,
     /// `$XDG_SESSION_TYPE`; empty when unset.
     pub session: String,
     /// First line of `driftwm --version`; `None` when it is not installed.
@@ -145,11 +149,11 @@ pub fn parse_uptime(input: &str) -> u64 {
         .map_or(0, |secs| secs as u64)
 }
 
-/// Whole seconds from an uptime file; 0 when unreadable.
-pub fn read_uptime(path: &Path) -> u64 {
+/// Whole seconds from an uptime file; `None` when unreadable.
+pub fn read_uptime(path: &Path) -> Option<u64> {
     std::fs::read_to_string(path)
+        .ok()
         .map(|text| parse_uptime(&text))
-        .unwrap_or(0)
 }
 
 /// Non-empty `checkupdates` output lines, one per pending package.
@@ -167,21 +171,11 @@ pub fn parse_tool_version(output: &str) -> Option<String> {
         .map(str::to_owned)
 }
 
-/// `uname -r`; a failure is logged and yields an empty string.
+/// Kernel release from `/proc`; empty when unreadable.
 fn read_kernel() -> String {
-    match std::process::Command::new("uname").arg("-r").output() {
-        Ok(output) if output.status.success() => {
-            String::from_utf8_lossy(&output.stdout).trim().to_owned()
-        }
-        Ok(output) => {
-            tracing::warn!(status = %output.status, "uname -r failed");
-            String::new()
-        }
-        Err(error) => {
-            tracing::warn!(%error, "uname -r unavailable");
-            String::new()
-        }
-    }
+    std::fs::read_to_string(PROC_OSRELEASE)
+        .map(|release| release.trim().to_owned())
+        .unwrap_or_default()
 }
 
 /// Kernel hostname, falling back to `$HOSTNAME`; empty when both are missing.
@@ -198,16 +192,23 @@ fn read_hostname() -> String {
         .unwrap_or_default()
 }
 
-/// First line of `driftwm --version`; `None` when it is not installed.
+/// First line of `driftwm --version`; `None` when it is missing, fails or
+/// misses the startup deadline.
+///
+/// shortcut: a timed-out probe thread is left to finish on its own; the child
+/// is short-lived and its result is discarded.
 fn read_driftwm_version() -> Option<String> {
-    let output = std::process::Command::new("driftwm")
-        .arg("--version")
-        .output()
-        .ok()?;
-    if !output.status.success() {
-        return None;
-    }
-    parse_tool_version(&String::from_utf8_lossy(&output.stdout))
+    let (sender, receiver) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let version = std::process::Command::new("driftwm")
+            .arg("--version")
+            .output()
+            .ok()
+            .filter(|output| output.status.success())
+            .and_then(|output| parse_tool_version(&String::from_utf8_lossy(&output.stdout)));
+        let _ = sender.send(version);
+    });
+    receiver.recv_timeout(PROBE_TIMEOUT).ok().flatten()
 }
 
 /// Uptime refreshes only while the About tab is open.
@@ -220,10 +221,13 @@ pub fn uptime_subscription() -> Subscription<Message> {
 struct UptimeRequest;
 
 fn uptime_stream(_request: &UptimeRequest) -> impl Stream<Item = Message> + use<> {
-    stream::unfold((), |()| async {
-        tokio::time::sleep(UPTIME_POLL).await;
+    // First value is immediate; later ones are one poll apart.
+    stream::unfold(true, |first| async move {
+        if !first {
+            tokio::time::sleep(UPTIME_POLL).await;
+        }
         let secs = read_uptime(Path::new(PROC_UPTIME));
-        Some((Message::HostUptime(secs), ()))
+        Some((Message::HostUptime(secs), false))
     })
 }
 

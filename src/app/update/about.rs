@@ -6,7 +6,7 @@ use crate::app::{App, Message};
 use crate::util::spawn;
 
 /// Store a fresh uptime; the view humanizes the seconds.
-pub fn uptime(app: &mut App, secs: u64) -> Task<Message> {
+pub fn uptime(app: &mut App, secs: Option<u64>) -> Task<Message> {
     app.host.uptime_secs = secs;
     Task::none()
 }

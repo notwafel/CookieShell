@@ -35,10 +35,16 @@ pub fn spawn_terminal(command: &str) -> io::Result<()> {
     spawn_detached(program, &args)
 }
 
-/// `$TERMINAL -e command`, or `alacritty -e command` when unset or blank.
+/// `$TERMINAL -e sh -c command`, or `alacritty -e sh -c command` when unset.
+///
+/// The command goes through `sh -c` so a multi-word command such as
+/// `sudo pacman -Syu` reaches the shell instead of being exec'd as one argv
+/// element.
 ///
 /// shortcut: the terminal string is split on whitespace only, so quoted paths
-/// with spaces are not supported; upgrade to shell-word splitting if it matters.
+/// with spaces are not supported, and terminals that do not accept `-e` are out
+/// of scope; upgrade to shell-word splitting and per-terminal flags if it
+/// matters.
 pub fn terminal_argv(terminal: Option<&str>, command: &str) -> Vec<String> {
     let terminal = terminal
         .map(str::trim)
@@ -46,6 +52,8 @@ pub fn terminal_argv(terminal: Option<&str>, command: &str) -> Vec<String> {
         .unwrap_or("alacritty");
     let mut argv: Vec<String> = terminal.split_whitespace().map(str::to_owned).collect();
     argv.push("-e".to_owned());
+    argv.push("sh".to_owned());
+    argv.push("-c".to_owned());
     argv.push(command.to_owned());
     argv
 }
@@ -58,7 +66,7 @@ mod tests {
     fn terminal_argv_honors_the_environment() {
         assert_eq!(
             terminal_argv(Some("kitty"), "btop"),
-            ["kitty", "-e", "btop"]
+            ["kitty", "-e", "sh", "-c", "btop"]
         );
     }
 
@@ -66,7 +74,7 @@ mod tests {
     fn terminal_argv_keeps_terminal_flags() {
         assert_eq!(
             terminal_argv(Some("kitty --single-instance"), "btop"),
-            ["kitty", "--single-instance", "-e", "btop"]
+            ["kitty", "--single-instance", "-e", "sh", "-c", "btop"]
         );
     }
 
@@ -74,16 +82,27 @@ mod tests {
     fn terminal_argv_handles_padded_input() {
         assert_eq!(
             terminal_argv(Some("  kitty   --single-instance  "), "btop"),
-            ["kitty", "--single-instance", "-e", "btop"]
+            ["kitty", "--single-instance", "-e", "sh", "-c", "btop"]
         );
     }
 
     #[test]
     fn terminal_argv_falls_back_to_alacritty() {
-        assert_eq!(terminal_argv(None, "btop"), ["alacritty", "-e", "btop"]);
+        assert_eq!(
+            terminal_argv(None, "btop"),
+            ["alacritty", "-e", "sh", "-c", "btop"]
+        );
         assert_eq!(
             terminal_argv(Some("  "), "btop"),
-            ["alacritty", "-e", "btop"]
+            ["alacritty", "-e", "sh", "-c", "btop"]
+        );
+    }
+
+    #[test]
+    fn terminal_argv_runs_multi_word_commands_through_sh() {
+        assert_eq!(
+            terminal_argv(Some("kitty"), "sudo pacman -Syu"),
+            ["kitty", "-e", "sh", "-c", "sudo pacman -Syu"]
         );
     }
 

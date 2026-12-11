@@ -39,8 +39,7 @@ pub(super) async fn check_updates(program: &str) -> Check {
     match tokio::time::timeout(TIMEOUT, output).await {
         Ok(Ok(output)) => {
             let count = parse_checkupdates(&String::from_utf8_lossy(&output.stdout));
-            // checkupdates exits 2 when there is nothing to update.
-            if output.status.success() || output.status.code() == Some(2) {
+            if exit_is_success(output.status.success(), output.status.code()) {
                 Check::Done(Some(count))
             } else {
                 tracing::warn!(status = %output.status, "checkupdates failed");
@@ -57,6 +56,12 @@ pub(super) async fn check_updates(program: &str) -> Check {
             Check::Done(None)
         }
     }
+}
+
+/// A run counts when it exited 0, or 2, which `checkupdates` uses for
+/// "nothing to update".
+pub(super) fn exit_is_success(success: bool, code: Option<i32>) -> bool {
+    success || code == Some(2)
 }
 
 /// Run `checkupdates` at startup and then every [`UPDATES_REFRESH`].
