@@ -69,4 +69,47 @@ mod tests {
     fn rejects_unknown_subcommand() {
         assert!(parse(&["wat".into()]).is_err());
     }
+
+    #[test]
+    fn parses_doctor() {
+        assert_eq!(parse(&["doctor".into()]).unwrap(), Command::Doctor);
+    }
+
+    #[test]
+    fn parses_toggle_island_without_tab() {
+        assert_eq!(
+            parse(&["msg".into(), "toggle-island".into()]).unwrap(),
+            Command::Msg(MsgCmd::ToggleIsland(None))
+        );
+    }
+
+    #[test]
+    fn parses_toggle_island_with_tab() {
+        assert_eq!(
+            parse(&["msg".into(), "toggle-island".into(), "music".into()]).unwrap(),
+            Command::Msg(MsgCmd::ToggleIsland(Some("music".into())))
+        );
+    }
+
+    #[test]
+    fn parses_reload_and_quit() {
+        assert_eq!(
+            parse(&["msg".into(), "reload".into()]).unwrap(),
+            Command::Msg(MsgCmd::Reload)
+        );
+        assert_eq!(
+            parse(&["msg".into(), "quit".into()]).unwrap(),
+            Command::Msg(MsgCmd::Quit)
+        );
+    }
+
+    #[test]
+    fn rejects_msg_without_subcommand() {
+        assert!(parse(&["msg".into()]).is_err());
+    }
+
+    #[test]
+    fn rejects_desktop_without_name() {
+        assert!(parse(&["msg".into(), "desktop".into()]).is_err());
+    }
 }
