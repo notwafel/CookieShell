@@ -1,5 +1,6 @@
 //! Open-Meteo current weather: parse, label and a 15 min refresh stream.
 
+use std::sync::OnceLock;
 use std::time::Duration;
 
 use futures::stream::{self, Stream};
@@ -53,12 +54,29 @@ pub fn parse_open_meteo(json: &str) -> Option<Weather> {
 
 /// Fetch immediately, then every [`REFRESH`]; failures emit `Weather(None)`.
 pub fn subscription(latitude: f64, longitude: f64, units: &str) -> Subscription<Message> {
+    // Build the shared client up front; `run_with` only accepts a `fn`
+    // pointer, so the stream reuses this one through `client()`.
+    client();
     let request = Request {
         latitude: format!("{latitude}"),
         longitude: format!("{longitude}"),
         units: units.to_owned(),
     };
     Subscription::run_with(request, stream)
+}
+
+/// One HTTP client for the process, reused by every fetch.
+fn client() -> &'static reqwest::Client {
+    static CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
+    CLIENT.get_or_init(
+        || match reqwest::Client::builder().timeout(TIMEOUT).build() {
+            Ok(client) => client,
+            Err(error) => {
+                tracing::warn!(%error, "cannot build the weather client");
+                reqwest::Client::new()
+            }
+        },
+    )
 }
 
 /// Fetch parameters; also the subscription identity so config changes refetch.
@@ -85,24 +103,18 @@ impl Request {
 
 fn stream(request: &Request) -> impl Stream<Item = Message> + use<> {
     let url = request.url();
-    stream::unfold((url, true), |(url, first)| async move {
+    let client = client();
+    stream::unfold((url, true), move |(url, first)| async move {
         if !first {
             tokio::time::sleep(REFRESH).await;
         }
-        let message = Message::Weather(fetch(&url).await);
+        let message = Message::Weather(fetch(client, &url).await);
         Some((message, (url, false)))
     })
 }
 
 /// One fetch; any error logs and yields `None` so the island hides the label.
-async fn fetch(url: &str) -> Option<Weather> {
-    let client = match reqwest::Client::builder().timeout(TIMEOUT).build() {
-        Ok(client) => client,
-        Err(error) => {
-            tracing::warn!(%error, "cannot build the weather client");
-            return None;
-        }
-    };
+async fn fetch(client: &reqwest::Client, url: &str) -> Option<Weather> {
     let response = match client.get(url).send().await {
         Ok(response) => response,
         Err(error) => {

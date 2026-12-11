@@ -3,10 +3,30 @@
 use iced::widget::{container, mouse_area, row, text};
 use iced::{Alignment, Background, Border, Element, Length};
 
-use crate::app::Message;
-use crate::model::island::IslandModel;
+use crate::app::{App, Message};
+use crate::model::island::{IslandModel, weather_text};
 use crate::theme::Theme;
 use crate::widgets::icon::{self, VOLUME};
+
+/// Assemble the island view model from app state. Hidden modules become
+/// `None`, so the row keeps its height instead of collapsing to an empty part.
+pub fn model(app: &App) -> IslandModel {
+    IslandModel {
+        width: app.island.width.value,
+        date: app.clock_date.clone(),
+        time: app.clock_time.clone(),
+        temp: if app.cfg.island.show_weather {
+            app.weather.as_ref().map(weather_text)
+        } else {
+            None
+        },
+        volume: if app.cfg.island.show_volume {
+            app.volume
+        } else {
+            None
+        },
+    }
+}
 
 /// Collapsed island; click anywhere toggles the panel.
 ///
@@ -71,12 +91,13 @@ pub fn collapsed<'a>(model: &IslandModel, theme: &'a Theme) -> Element<'a, Messa
 mod tests {
     use super::*;
     use crate::config::Config;
+    use crate::services::weather::Weather;
 
     fn theme() -> Theme {
         Theme::from_config(&Config::default())
     }
 
-    fn model(temp: Option<&str>, volume: Option<u8>) -> IslandModel {
+    fn sample(temp: Option<&str>, volume: Option<u8>) -> IslandModel {
         IslandModel {
             width: 320.0,
             date: "Fri · 11/12".to_owned(),
@@ -88,9 +109,55 @@ mod tests {
 
     #[test]
     fn builds_with_every_part_and_with_none() {
-        let full = model(Some("Overcast 3°"), Some(45));
+        let full = sample(Some("Overcast 3°"), Some(45));
         let _ = collapsed(&full, &theme());
-        let bare = model(None, None);
+        let bare = sample(None, None);
         let _ = collapsed(&bare, &theme());
+    }
+
+    #[test]
+    fn island_model_reads_clock_weather_and_volume() {
+        let mut app = App::new(Config::default());
+        app.clock_date = "Fri · 11/12".to_owned();
+        app.clock_time = "18:59".to_owned();
+        app.weather = Some(Weather {
+            temp_c: 2.6,
+            code: 3,
+            label: "Overcast".to_owned(),
+        });
+        app.volume = Some(45);
+
+        let model = model(&app);
+        assert_eq!(model.width, 320.0);
+        assert_eq!(model.date, "Fri · 11/12");
+        assert_eq!(model.time, "18:59");
+        assert_eq!(model.temp.as_deref(), Some("Overcast 3°"));
+        assert_eq!(model.volume, Some(45));
+    }
+
+    #[test]
+    fn island_model_hides_disabled_parts() {
+        let mut app = App::new(Config::default());
+        app.cfg.island.show_weather = false;
+        app.cfg.island.show_volume = false;
+        app.weather = Some(Weather {
+            temp_c: 2.6,
+            code: 3,
+            label: "Overcast".to_owned(),
+        });
+        app.volume = Some(45);
+
+        let model = model(&app);
+        assert_eq!(model.temp, None);
+        assert_eq!(model.volume, None);
+    }
+
+    #[test]
+    fn toggling_the_panel_animates_the_width() {
+        let mut app = App::new(Config::default());
+        let _ = app.update(Message::IslandToggle);
+        assert_eq!(app.island.target, 640.0);
+        let _ = app.update(Message::IslandToggle);
+        assert_eq!(app.island.target, 320.0);
     }
 }

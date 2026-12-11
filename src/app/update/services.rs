@@ -54,6 +54,9 @@ pub fn weather(app: &mut App, weather: Option<Weather>) -> Task<Message> {
 pub fn config_reloaded(app: &mut App, cfg: Config) -> Task<Message> {
     let snapshot = app.feed.snapshot().cloned().unwrap_or_default();
     app.theme = Theme::from_config(&cfg);
+    // Coordinates or units may have changed: drop the old reading until the
+    // restarted weather subscription fetches again.
+    app.weather = None;
     app.desktop_set = DesktopSet::from_config(&cfg.desktops).with_output(&cfg.bar.output);
     app.desktop_state = app.desktop_set.views(&snapshot, app.desktop_state.active);
     app.last_camera_change = Some(Instant::now());

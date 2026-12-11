@@ -53,3 +53,14 @@ fn keyboard_event(
         None
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn animation_subscribes_only_while_moving() {
+        assert_eq!(animation(true).units(), 0);
+        assert_eq!(animation(false).units(), 1);
+    }
+}
