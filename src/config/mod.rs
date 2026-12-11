@@ -1,0 +1,205 @@
+//! TOML configuration: schema, defaults, loading and reload classification.
+
+pub mod bar;
+pub mod desktops;
+pub mod island;
+pub mod modules;
+
+pub use bar::Bar;
+pub use desktops::{DesktopItem, Desktops};
+pub use island::Island;
+pub use modules::{Audio, Modules, Music, Power, Tray, Weather};
+
+use std::path::{Path, PathBuf};
+
+use serde::Deserialize;
+
+/// Root configuration; every section is optional in the file.
+#[derive(Debug, Clone, PartialEq, Deserialize, Default)]
+#[serde(default)]
+pub struct Config {
+    pub bar: Bar,
+    pub island: Island,
+    pub desktops: Desktops,
+    pub modules: Modules,
+}
+
+/// Why a config could not be loaded.
+#[derive(Debug, thiserror::Error)]
+pub enum ConfigError {
+    #[error("cannot read {}: {source}", path.display())]
+    Read {
+        path: PathBuf,
+        #[source]
+        source: std::io::Error,
+    },
+    #[error("cannot parse {}: {message}", path.display())]
+    Parse { path: PathBuf, message: String },
+}
+
+/// What a config change requires.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReloadKind {
+    /// Applies without touching surfaces.
+    Live,
+    /// Surface geometry must be recreated; the field name is reported.
+    NeedsRestart(&'static str),
+}
+
+/// Default config path: `$XDG_CONFIG_HOME/cookieshell/config.toml`, else
+/// `$HOME/.config/cookieshell/config.toml`.
+pub fn path() -> PathBuf {
+    let base = std::env::var_os("XDG_CONFIG_HOME")
+        .filter(|value| !value.is_empty())
+        .map(PathBuf::from)
+        .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".config")))
+        .unwrap_or_default();
+    base.join("cookieshell").join("config.toml")
+}
+
+/// Load and parse `path`, returning unknown-key warnings.
+pub fn load(path: &Path) -> Result<(Config, Vec<String>), ConfigError> {
+    let text = std::fs::read_to_string(path).map_err(|source| ConfigError::Read {
+        path: path.to_path_buf(),
+        source,
+    })?;
+    let deserializer =
+        toml::de::Deserializer::parse(&text).map_err(|error| ConfigError::Parse {
+            path: path.to_path_buf(),
+            message: error.to_string(),
+        })?;
+    let mut warnings = Vec::new();
+    let config = serde_ignored::deserialize(deserializer, |key| {
+        warnings.push(format!("unknown key: {key}"));
+    })
+    .map_err(|error| ConfigError::Parse {
+        path: path.to_path_buf(),
+        message: error.to_string(),
+    })?;
+    Ok((config, warnings))
+}
+
+/// Load `path`, falling back to defaults when it is missing or invalid.
+///
+/// A missing file is silent; a broken file yields one warning.
+pub fn load_or_default(path: &Path) -> (Config, Vec<String>) {
+    if !path.exists() {
+        return (Config::default(), Vec::new());
+    }
+    match load(path) {
+        Ok(loaded) => loaded,
+        Err(error) => {
+            tracing::warn!("{error}");
+            (Config::default(), vec![error.to_string()])
+        }
+    }
+}
+
+/// Classify a config change. Restart-required fields are checked first, in
+/// surface-geometry order; everything else reloads live.
+pub fn reload_kind(old: &Config, new: &Config) -> ReloadKind {
+    if old.bar.height != new.bar.height {
+        return ReloadKind::NeedsRestart("bar.height");
+    }
+    if old.bar.output != new.bar.output {
+        return ReloadKind::NeedsRestart("bar.output");
+    }
+    if old.bar.font != new.bar.font {
+        return ReloadKind::NeedsRestart("bar.font");
+    }
+    if old.bar.font_size != new.bar.font_size {
+        return ReloadKind::NeedsRestart("bar.font_size");
+    }
+    if old.island.width_collapsed != new.island.width_collapsed {
+        return ReloadKind::NeedsRestart("island.width_collapsed");
+    }
+    if old.island.width_expanded != new.island.width_expanded {
+        return ReloadKind::NeedsRestart("island.width_expanded");
+    }
+    ReloadKind::Live
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::Path;
+
+    #[test]
+    fn missing_file_yields_defaults() {
+        let (cfg, warnings) = load_or_default(Path::new("/nonexistent/cookieshell.toml"));
+        assert_eq!(cfg.bar.height, 36);
+        assert!(warnings.is_empty());
+    }
+
+    #[test]
+    fn partial_toml_keeps_defaults() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("config.toml");
+        std::fs::write(&p, "[bar]\nheight = 44\n").unwrap();
+        let (cfg, _) = load(&p).unwrap();
+        assert_eq!(cfg.bar.height, 44);
+        assert_eq!(cfg.bar.margin, 8);
+    }
+
+    #[test]
+    fn unknown_key_is_warning_not_error() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("config.toml");
+        std::fs::write(&p, "[bar]\nheight = 40\nnonsense = 1\n").unwrap();
+        let (cfg, warnings) = load(&p).unwrap();
+        assert_eq!(cfg.bar.height, 40);
+        assert_eq!(warnings.len(), 1);
+        assert!(warnings[0].contains("nonsense"));
+    }
+
+    #[test]
+    fn reload_kind_flags_geometry() {
+        let a = Config::default();
+        let mut b = a.clone();
+        assert_eq!(reload_kind(&a, &b), ReloadKind::Live);
+        b.bar.height = 50;
+        assert_eq!(reload_kind(&a, &b), ReloadKind::NeedsRestart("bar.height"));
+        b = a.clone();
+        b.bar.foreground = "#ffffff".into();
+        assert_eq!(reload_kind(&a, &b), ReloadKind::Live);
+    }
+
+    #[test]
+    fn reload_kind_reports_first_restart_field() {
+        let a = Config::default();
+        let mut b = a.clone();
+        b.bar.font = "JetBrains Mono".into();
+        b.bar.font_size = 15.0;
+        assert_eq!(reload_kind(&a, &b), ReloadKind::NeedsRestart("bar.font"));
+        b = a.clone();
+        b.island.width_collapsed = 300;
+        b.island.width_expanded = 600;
+        assert_eq!(
+            reload_kind(&a, &b),
+            ReloadKind::NeedsRestart("island.width_collapsed")
+        );
+    }
+
+    #[test]
+    fn nested_sections_parse_without_warnings() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("config.toml");
+        std::fs::write(
+            &p,
+            "[island]\nwidth_expanded = 700\n\n\
+             [[desktops.items]]\nname = \"main\"\nlabel = \"1\"\nx = 100.0\ny = -50.0\n\n\
+             [modules.weather]\nlatitude = 52.0\n\n[modules.tray]\nmode = \"off\"\n",
+        )
+        .unwrap();
+        let (cfg, warnings) = load(&p).unwrap();
+        assert!(warnings.is_empty(), "{warnings:?}");
+        assert_eq!(cfg.island.width_expanded, 700);
+        assert_eq!(cfg.desktops.items.len(), 1);
+        assert_eq!(cfg.desktops.items[0].x, 100.0);
+        assert_eq!(cfg.desktops.items[0].zoom, 1.0);
+        assert_eq!(cfg.modules.weather.latitude, 52.0);
+        assert_eq!(cfg.modules.weather.units, "metric");
+        assert_eq!(cfg.modules.tray.mode, "off");
+        assert_eq!(cfg.modules.tray.max_items, 8);
+    }
+}
