@@ -53,10 +53,17 @@ pub fn weather(app: &mut App, weather: Option<Weather>) -> Task<Message> {
 
 pub fn config_reloaded(app: &mut App, cfg: Config) -> Task<Message> {
     let snapshot = app.feed.snapshot().cloned().unwrap_or_default();
+    let weather_changed = app.cfg.modules.weather.latitude != cfg.modules.weather.latitude
+        || app.cfg.modules.weather.longitude != cfg.modules.weather.longitude
+        || app.cfg.modules.weather.units != cfg.modules.weather.units
+        || app.cfg.island.show_weather != cfg.island.show_weather;
     app.theme = Theme::from_config(&cfg);
-    // Coordinates or units may have changed: drop the old reading until the
-    // restarted weather subscription fetches again.
-    app.weather = None;
+    // A changed request restarts the weather stream; drop the old reading so
+    // the label does not mix units or coordinates while the new fetch runs.
+    // An unrelated reload keeps the reading and the stream alive.
+    if weather_changed {
+        app.weather = None;
+    }
     app.desktop_set = DesktopSet::from_config(&cfg.desktops).with_output(&cfg.bar.output);
     app.desktop_state = app.desktop_set.views(&snapshot, app.desktop_state.active);
     app.last_camera_change = Some(Instant::now());
@@ -185,5 +192,33 @@ mod tests {
     fn reload_config_keeps_running_config_on_missing_file() {
         let dir = tempfile::tempdir().unwrap();
         assert!(reload_config(&dir.path().join("absent.toml")).is_none());
+    }
+
+    fn weather() -> Weather {
+        Weather {
+            temp_c: 5.0,
+            code: 0,
+            label: "Clear".to_owned(),
+        }
+    }
+
+    #[test]
+    fn unrelated_reload_keeps_weather() {
+        let mut app = App::new(Config::default());
+        app.weather = Some(weather());
+        let mut cfg = app.cfg.clone();
+        cfg.bar.foreground = "#ffffff".to_owned();
+        let _ = app.update(Message::ConfigReloaded(Box::new(cfg)));
+        assert_eq!(app.weather, Some(weather()));
+    }
+
+    #[test]
+    fn weather_config_change_clears_weather() {
+        let mut app = App::new(Config::default());
+        app.weather = Some(weather());
+        let mut cfg = app.cfg.clone();
+        cfg.modules.weather.units = "imperial".to_owned();
+        let _ = app.update(Message::ConfigReloaded(Box::new(cfg)));
+        assert!(app.weather.is_none());
     }
 }

@@ -62,6 +62,7 @@ mod tests {
     #[test]
     fn island_width_animates_toward_target() {
         let mut s = IslandState::new(320.0);
+        assert!(s.settled());
         s.set_target(640.0);
         assert!(!s.settled(), "a new target needs frames");
         let mut n = 0;

@@ -56,7 +56,7 @@ pub fn parse_open_meteo(json: &str) -> Option<Weather> {
 pub fn subscription(latitude: f64, longitude: f64, units: &str) -> Subscription<Message> {
     // Build the shared client up front; `run_with` only accepts a `fn`
     // pointer, so the stream reuses this one through `client()`.
-    client();
+    let _ = client();
     let request = Request {
         latitude: format!("{latitude}"),
         longitude: format!("{longitude}"),
@@ -66,17 +66,22 @@ pub fn subscription(latitude: f64, longitude: f64, units: &str) -> Subscription<
 }
 
 /// One HTTP client for the process, reused by every fetch.
-fn client() -> &'static reqwest::Client {
-    static CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
-    CLIENT.get_or_init(
-        || match reqwest::Client::builder().timeout(TIMEOUT).build() {
-            Ok(client) => client,
-            Err(error) => {
-                tracing::warn!(%error, "cannot build the weather client");
-                reqwest::Client::new()
-            }
-        },
-    )
+///
+/// A client that cannot be built yields `None`; the stream then emits
+/// `Weather(None)` on its normal cadence instead of panicking.
+fn client() -> Option<&'static reqwest::Client> {
+    static CLIENT: OnceLock<Option<reqwest::Client>> = OnceLock::new();
+    CLIENT
+        .get_or_init(
+            || match reqwest::Client::builder().timeout(TIMEOUT).build() {
+                Ok(client) => Some(client),
+                Err(error) => {
+                    tracing::warn!(%error, "cannot build the weather client");
+                    None
+                }
+            },
+        )
+        .as_ref()
 }
 
 /// Fetch parameters; also the subscription identity so config changes refetch.
@@ -103,13 +108,15 @@ impl Request {
 
 fn stream(request: &Request) -> impl Stream<Item = Message> + use<> {
     let url = request.url();
-    let client = client();
-    stream::unfold((url, true), move |(url, first)| async move {
+    stream::unfold((url, true), |(url, first)| async move {
         if !first {
             tokio::time::sleep(REFRESH).await;
         }
-        let message = Message::Weather(fetch(client, &url).await);
-        Some((message, (url, false)))
+        let weather = match client() {
+            Some(client) => fetch(client, &url).await,
+            None => None,
+        };
+        Some((Message::Weather(weather), (url, false)))
     })
 }
 
