@@ -88,8 +88,12 @@ pub fn ipc(app: &mut App, request: Request) -> Task<Message> {
                 }
             }
         }
-        Request::ToggleIsland(Some(name)) => match tab_from_name(&name) {
+        Request::ToggleIsland(Some(name)) => match Tab::from_name(&name) {
             Some(tab) => super::panel::island_tab(app, tab),
+            None if name.eq_ignore_ascii_case("lyrics") => {
+                app.panel.lyrics = true;
+                super::panel::island_tab(app, Tab::Music)
+            }
             None => {
                 tracing::warn!(%name, "IPC: unknown island tab");
                 Task::none()
@@ -101,21 +105,6 @@ pub fn ipc(app: &mut App, request: Request) -> Task<Message> {
             None => Task::none(),
         },
         Request::Quit => iced::exit(),
-    }
-}
-
-/// Case-insensitive panel tab name.
-fn tab_from_name(name: &str) -> Option<Tab> {
-    if name.eq_ignore_ascii_case("today") {
-        Some(Tab::Today)
-    } else if name.eq_ignore_ascii_case("system") {
-        Some(Tab::System)
-    } else if name.eq_ignore_ascii_case("about") {
-        Some(Tab::About)
-    } else if name.eq_ignore_ascii_case("music") {
-        Some(Tab::Music)
-    } else {
-        None
     }
 }
 
@@ -158,17 +147,19 @@ mod tests {
     }
 
     #[test]
+    fn ipc_toggle_island_lyrics_opens_music_in_lyrics_mode() {
+        let mut app = App::new(Config::default());
+        let _ = app.update(Message::Ipc(Request::ToggleIsland(Some("lyrics".into()))));
+        assert!(app.panel.open);
+        assert_eq!(app.panel.tab, Tab::Music);
+        assert!(app.panel.lyrics);
+    }
+
+    #[test]
     fn ipc_unknown_tab_is_ignored() {
         let mut app = App::new(Config::default());
         let _ = app.update(Message::Ipc(Request::ToggleIsland(Some("wat".into()))));
         assert!(!app.panel.open);
-    }
-
-    #[test]
-    fn tab_names_are_case_insensitive() {
-        assert_eq!(tab_from_name("System"), Some(Tab::System));
-        assert_eq!(tab_from_name("music"), Some(Tab::Music));
-        assert_eq!(tab_from_name("nope"), None);
     }
 
     #[test]

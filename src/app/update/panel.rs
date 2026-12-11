@@ -1,40 +1,61 @@
-//! Panel open/close/tab handlers; surfaces land in Task 10.
+//! Panel open/close/tab handlers; all paths go through the surface helpers.
 
 use iced::Task;
 
-use crate::app::{App, Message};
+use crate::app::{App, Message, surfaces};
 use crate::tabs::Tab;
 
 pub fn island_toggle(app: &mut App) -> Task<Message> {
-    let open = app.panel.toggle();
-    set_width(app, open);
-    Task::none()
+    if app.panel.toggle() {
+        open(app)
+    } else {
+        close(app)
+    }
 }
 
 pub fn island_tab(app: &mut App, tab: Tab) -> Task<Message> {
+    let was_open = app.panel.open;
     app.panel.open_tab(tab);
-    set_width(app, true);
-    Task::none()
+    if was_open {
+        sync_width(app);
+        surfaces::resize_panel(app)
+    } else {
+        open(app)
+    }
 }
 
 pub fn lyrics_toggle(app: &mut App) -> Task<Message> {
     app.panel.lyrics = !app.panel.lyrics;
-    Task::none()
+    if app.panel.open {
+        surfaces::resize_panel(app)
+    } else {
+        Task::none()
+    }
 }
 
 pub fn panel_dismiss(app: &mut App) -> Task<Message> {
-    app.panel.close();
-    set_width(app, false);
-    Task::none()
+    close(app)
 }
 
 pub fn menu_dismiss(_app: &mut App) -> Task<Message> {
     Task::none()
 }
 
+fn open(app: &mut App) -> Task<Message> {
+    let task = surfaces::open_panel(app);
+    sync_width(app);
+    task
+}
+
+fn close(app: &mut App) -> Task<Message> {
+    app.panel.close();
+    sync_width(app);
+    surfaces::close_panel(app)
+}
+
 /// Aim the island spring at the width matching the panel state.
-fn set_width(app: &mut App, expanded: bool) {
-    let width = if expanded {
+fn sync_width(app: &mut App) {
+    let width = if app.panel.open {
         app.cfg.island.width_expanded
     } else {
         app.cfg.island.width_collapsed

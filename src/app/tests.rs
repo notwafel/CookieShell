@@ -178,3 +178,54 @@ fn fullscreen_hides_open_bar() {
     let _ = app.update(Message::Driftwm(snapshot));
     assert_eq!(app.registry.get(Role::Bar), None);
 }
+
+#[test]
+fn island_toggle_reserves_panel_and_scrim() {
+    let mut app = App::new(Config::default());
+    let _ = app.update(Message::IslandToggle);
+    assert!(app.panel.open);
+    assert!(app.registry.has_pending(Role::Panel));
+    assert!(app.registry.has_pending(Role::Scrim));
+    assert_eq!(app.island.target, 640.0);
+
+    let _ = app.update(Message::IslandToggle);
+    assert!(!app.panel.open);
+    assert!(!app.registry.has_pending(Role::Panel));
+    assert!(!app.registry.has_pending(Role::Scrim));
+    assert_eq!(app.island.target, 320.0);
+}
+
+#[test]
+fn escape_closes_the_panel() {
+    let mut app = App::new(Config::default());
+    let _ = app.update(Message::IslandToggle);
+    let _ = app.update(Message::Escape);
+    assert!(!app.panel.open);
+    assert!(!app.registry.has_pending(Role::Panel));
+    assert!(!app.registry.has_pending(Role::Scrim));
+}
+
+#[test]
+fn fullscreen_refuses_to_open_the_panel() {
+    let mut app = App::new(Config::default());
+    let _ = app.update(Message::Driftwm(StateSnapshot {
+        fullscreen: Some(ScreenWindow::default()),
+        ..Default::default()
+    }));
+    let _ = app.update(Message::IslandToggle);
+    assert!(!app.panel.open);
+    assert_eq!(app.registry.get(Role::Panel), None);
+    assert!(!app.registry.has_pending(Role::Panel));
+    assert!(!app.registry.has_pending(Role::Scrim));
+    assert_eq!(app.island.target, 320.0);
+}
+
+#[test]
+fn switching_tab_while_open_keeps_one_reservation() {
+    let mut app = App::new(Config::default());
+    let _ = app.update(Message::IslandToggle);
+    let _ = app.update(Message::IslandTab(crate::tabs::Tab::System));
+    assert_eq!(app.panel.tab, crate::tabs::Tab::System);
+    assert!(app.registry.has_pending(Role::Panel));
+    assert!(app.registry.has_pending(Role::Scrim));
+}

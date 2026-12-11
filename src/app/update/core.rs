@@ -2,9 +2,10 @@
 
 use iced::Task;
 use iced::window::Id;
-use iced_exwlshell::reexport::{NewLayerShellSettings, OutputOption};
+use iced_exwlshell::reexport::NewLayerShellSettings;
 use iced_exwlshell::shell::ShellInfo;
 
+use crate::app::surfaces::output_option;
 use crate::app::{App, BAR_NAMESPACE, Message, Role, bar_layer_settings};
 use crate::util::time::bar_clock;
 
@@ -19,7 +20,9 @@ pub fn shell_appeared(app: &mut App, info: ShellInfo) -> Task<Message> {
 }
 
 pub fn shell_closed(app: &mut App, id: Id) -> Task<Message> {
-    if let Some(role) = app.registry.role(id) {
+    let role = app.registry.role(id);
+    app.registry.cancel(id);
+    if let Some(role) = role {
         app.registry.set(role, None);
     }
     Task::none()
@@ -86,11 +89,4 @@ fn reopen_bar(app: &mut App) -> Task<Message> {
         },
         id,
     })
-}
-
-fn output_option(output: &str) -> OutputOption {
-    match output {
-        "" | "auto" => OutputOption::Active,
-        name => OutputOption::OutputName(name.to_owned()),
-    }
 }

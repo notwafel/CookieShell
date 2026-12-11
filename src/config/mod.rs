@@ -81,13 +81,20 @@ pub fn load(path: &Path) -> Result<(Config, Vec<String>), ConfigError> {
             message: error.to_string(),
         })?;
     let mut warnings = Vec::new();
-    let config = serde_ignored::deserialize(deserializer, |key| {
+    let mut config: Config = serde_ignored::deserialize(deserializer, |key| {
         warnings.push(format!("unknown key: {key}"));
     })
     .map_err(|error| ConfigError::Parse {
         path: path.to_path_buf(),
         message: error.to_string(),
     })?;
+    config.island.tabs.retain(|name| {
+        let known = crate::tabs::Tab::from_name(name).is_some();
+        if !known {
+            warnings.push(format!("unknown island tab: {name}"));
+        }
+        known
+    });
     Ok((config, warnings))
 }
 
@@ -165,6 +172,20 @@ mod tests {
         assert_eq!(cfg.bar.height, 40);
         assert_eq!(warnings.len(), 1);
         assert!(warnings[0].contains("nonsense"));
+    }
+
+    #[test]
+    fn unknown_island_tabs_warn_and_are_skipped() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("config.toml");
+        std::fs::write(&p, "[island]\ntabs = [\"today\", \"wat\", \"Music\"]\n").unwrap();
+        let (cfg, warnings) = load(&p).unwrap();
+        assert_eq!(
+            cfg.island.tabs,
+            vec!["today".to_owned(), "Music".to_owned()]
+        );
+        assert_eq!(warnings.len(), 1);
+        assert!(warnings[0].contains("wat"));
     }
 
     #[test]

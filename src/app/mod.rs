@@ -62,9 +62,9 @@ impl App {
     pub fn view(&self, id: Id) -> Element<'_, Message> {
         match self.registry.role(id) {
             Some(Role::Bar) => crate::surfaces::bar::view(self),
-            Some(Role::Panel | Role::Scrim | Role::Menu) | None => {
-                iced::widget::container(iced::widget::text("")).into()
-            }
+            Some(Role::Panel) => crate::surfaces::panel::view(self),
+            Some(Role::Scrim) => crate::surfaces::scrim::view(),
+            Some(Role::Menu) | None => iced::widget::container(iced::widget::text("")).into(),
         }
     }
 }
