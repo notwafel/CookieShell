@@ -1,5 +1,6 @@
 //! Application state, update router, subscriptions and surface views.
 
+pub mod desktop_actions;
 mod init;
 pub mod message;
 mod subs;
@@ -37,6 +38,12 @@ pub struct App {
     pub panel: PanelState,
     pub clock_date: String,
     pub clock_time: String,
+    /// Seconds since the last camera change; drives fixed-mode snap-back.
+    pub idle_ticks: u64,
+    /// Last camera seen from the feed, to detect camera changes.
+    pub last_camera: Option<[f64; 2]>,
+    /// A fixed-mode snap was sent for the current camera position.
+    pub snap_sent: bool,
 }
 
 impl App {
@@ -166,6 +173,59 @@ mod tests {
         };
         let _ = app.update(Message::Driftwm(snapshot));
         assert_eq!(app.desktop_state.active, Some(1));
+    }
+
+    #[test]
+    fn camera_change_resets_snap_idle_timer() {
+        let mut app = App::new(Config::default());
+        app.idle_ticks = 5;
+        app.last_camera = Some([0.0, 0.0]);
+        let snapshot = StateSnapshot {
+            camera: Some([100.0, 0.0]),
+            ..Default::default()
+        };
+        let _ = app.update(Message::Driftwm(snapshot));
+        assert_eq!(app.idle_ticks, 0);
+        assert_eq!(app.last_camera, Some([100.0, 0.0]));
+    }
+
+    #[test]
+    fn fixed_mode_snaps_once_after_idle() {
+        let mut cfg = Config::default();
+        cfg.desktops.mode = "fixed".to_owned();
+        cfg.desktops.snap_back = true;
+        cfg.desktops.items = vec![DesktopItem {
+            name: "one".to_owned(),
+            label: "1".to_owned(),
+            x: 0.0,
+            y: 0.0,
+            zoom: 1.0,
+        }];
+        let mut app = App::new(cfg);
+        let _ = app.update(Message::Driftwm(StateSnapshot {
+            camera: Some([0.0, 0.0]),
+            ..Default::default()
+        }));
+        let _ = app.update(Message::Driftwm(StateSnapshot {
+            camera: Some([5000.0, 0.0]),
+            ..Default::default()
+        }));
+        assert_eq!(app.desktop_state.active, Some(0));
+
+        app.idle_ticks = 1;
+        let _ = app.update(Message::Tick);
+        assert!(app.snap_sent);
+        assert_eq!(app.idle_ticks, 0);
+
+        let _ = app.update(Message::Tick);
+        assert_eq!(app.idle_ticks, 1);
+    }
+
+    #[test]
+    fn tick_counts_idle_seconds() {
+        let mut app = App::new(Config::default());
+        let _ = app.update(Message::Tick);
+        assert_eq!(app.idle_ticks, 1);
     }
 
     #[test]

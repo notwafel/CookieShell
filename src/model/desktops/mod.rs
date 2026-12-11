@@ -131,7 +131,8 @@ impl DesktopSet {
         }
     }
 
-    fn camera(&self, snapshot: &StateSnapshot) -> Option<[f64; 2]> {
+    /// Camera of the tracked output, falling back to the top-level camera.
+    pub fn camera(&self, snapshot: &StateSnapshot) -> Option<[f64; 2]> {
         if let Some(name) = &self.output {
             if let Some(output) = snapshot.outputs.iter().find(|output| &output.name == name) {
                 return Some(output.camera);

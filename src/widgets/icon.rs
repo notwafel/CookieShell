@@ -20,6 +20,14 @@ pub const VOLUME: &[u8] = include_bytes!("../../assets/icons/volume.svg");
 pub const VOLUME_MUTED: &[u8] = include_bytes!("../../assets/icons/volume-muted.svg");
 pub const WIFI: &[u8] = include_bytes!("../../assets/icons/wifi.svg");
 
+/// App id to embedded icon. No per-app SVGs are committed yet, so every id
+/// falls back to the generic dot in the left zone.
+///
+/// shortcut: real app icons are polish; add a static match when assets land.
+pub fn app_icon(_app_id: &str) -> Option<&'static [u8]> {
+    None
+}
+
 /// A square icon of `size` logical pixels, tinted `color`.
 pub fn icon<'a, M: 'a>(bytes: &'static [u8], size: f32, color: Color) -> Element<'a, M> {
     iced::widget::svg(Handle::from_memory(bytes))

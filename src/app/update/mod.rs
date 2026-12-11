@@ -13,7 +13,7 @@ pub fn update(app: &mut App, message: Message) -> Task<Message> {
     match message {
         Message::ShellAppeared(info) => core::shell_appeared(app, info),
         Message::ShellClosed(id) => core::shell_closed(app, id),
-        Message::Tick => core::tick(app),
+        Message::Tick => Task::batch([core::tick(app), desktop::tick(app)]),
         Message::Event(event) => core::event(app, event),
         Message::Escape => core::escape(app),
         Message::Driftwm(snapshot) => services::driftwm(app, snapshot),
