@@ -19,6 +19,7 @@ pub fn update(app: &mut App, message: Message) -> Task<Message> {
         Message::Driftwm(snapshot) => services::driftwm(app, snapshot),
         Message::DriftwmOffline => services::driftwm_offline(app),
         Message::ConfigReloaded(cfg) => services::config_reloaded(app, *cfg),
+        Message::Ipc(request) => services::ipc(app, request),
         Message::DesktopPressed(index) => desktop::pressed(app, index),
         Message::IslandToggle => panel::island_toggle(app),
         Message::IslandTab(tab) => panel::island_tab(app, tab),

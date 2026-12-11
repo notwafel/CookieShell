@@ -5,6 +5,7 @@ use iced_exwlshell::shell::ShellInfo;
 
 use crate::config::Config;
 use crate::ipc::proto::StateSnapshot;
+use crate::ipc::server::Request;
 use crate::tabs::Tab;
 
 /// Every later task adds its own variants here; no task edits another's.
@@ -25,4 +26,5 @@ pub enum Message {
     PanelDismiss,
     MenuDismiss,
     ConfigReloaded(Box<Config>),
+    Ipc(Request),
 }

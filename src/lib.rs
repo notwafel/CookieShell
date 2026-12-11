@@ -6,8 +6,10 @@
 pub mod app;
 pub mod cli;
 pub mod config;
+pub mod doctor;
 pub mod ipc;
 pub mod model;
+pub mod services;
 pub mod surfaces;
 pub mod tabs;
 pub mod theme;
