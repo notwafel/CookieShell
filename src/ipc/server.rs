@@ -4,7 +4,7 @@
 //! Every valid request is answered `{"Ok":"Ok"}`; a malformed line gets
 //! `{"Err":"bad request"}` and the server keeps accepting connections.
 
-use std::os::unix::fs::PermissionsExt;
+use std::os::unix::fs::{FileTypeExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -13,8 +13,10 @@ use serde::{Deserialize, Serialize};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::{UnixListener, UnixStream};
 
-/// A client that connects and never sends a line is dropped after this long.
-const CONNECTION_TIMEOUT: Duration = Duration::from_secs(2);
+/// A client that connects and never sends a line is dropped before the
+/// 1 s `cookieshell msg` deadline, so a stalled client cannot make the CLI
+/// report a failure for a request that later executes.
+const CONNECTION_TIMEOUT: Duration = Duration::from_millis(500);
 /// Pause before retrying a failed `accept`.
 const ACCEPT_RETRY: Duration = Duration::from_millis(100);
 
@@ -71,6 +73,8 @@ impl<'de> Deserialize<'de> for Response {
 pub enum ServerError {
     #[error("another cookieshell instance is already listening on {}", path.display())]
     AlreadyRunning { path: PathBuf },
+    #[error("{} exists but is not a socket; refusing to replace it", path.display())]
+    NotASocket { path: PathBuf },
     #[error("cannot create the IPC socket at {}: {source}", path.display())]
     Bind {
         path: PathBuf,
@@ -91,6 +95,15 @@ pub fn socket_path() -> Option<PathBuf> {
 /// Bind the listener; a stale socket file is replaced, a live one is refused.
 pub fn bind(path: &Path) -> Result<std::os::unix::net::UnixListener, ServerError> {
     if path.exists() {
+        let file_type = std::fs::metadata(path)
+            .map_err(|source| ServerError::Bind {
+                path: path.into(),
+                source,
+            })?
+            .file_type();
+        if !file_type.is_socket() {
+            return Err(ServerError::NotASocket { path: path.into() });
+        }
         match std::os::unix::net::UnixStream::connect(path) {
             Ok(_) => return Err(ServerError::AlreadyRunning { path: path.into() }),
             Err(error) if error.kind() == std::io::ErrorKind::ConnectionRefused => {

@@ -67,6 +67,15 @@ fn bind_refuses_a_live_instance() {
     ));
 }
 
+#[test]
+fn bind_refuses_to_delete_a_non_socket_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("ipc.sock");
+    std::fs::write(&path, b"keep me").unwrap();
+    assert!(matches!(bind(&path), Err(ServerError::NotASocket { .. })));
+    assert_eq!(std::fs::read(&path).unwrap(), b"keep me");
+}
+
 #[tokio::test]
 async fn malformed_line_gets_err_reply_and_stream_continues() {
     let dir = tempfile::tempdir().unwrap();

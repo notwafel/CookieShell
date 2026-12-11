@@ -1,6 +1,18 @@
 //! Blur-rule detection and config path tests for `doctor`.
 
 use super::*;
+use std::os::unix::fs::PermissionsExt;
+
+#[test]
+fn executable_bit_is_required() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("tool");
+    std::fs::write(&path, b"").unwrap();
+    assert!(!is_executable(&path));
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    assert!(is_executable(&path));
+    assert!(!is_executable(dir.path()));
+}
 
 #[test]
 fn detects_blur_window_rule() {
