@@ -5,18 +5,31 @@ use iced::window::Id;
 use iced_exwlshell::reexport::NewLayerShellSettings;
 use iced_exwlshell::shell::ShellInfo;
 
-use crate::app::surfaces::output_option;
+use crate::app::surfaces::{self, ShellAction, output_option};
 use crate::app::{App, BAR_NAMESPACE, Message, Role, bar_layer_settings};
 use crate::util::time::bar_clock;
 
 pub fn shell_appeared(app: &mut App, info: ShellInfo) -> Task<Message> {
     let id = info.window;
-    if let Some(role) = app.registry.role(id) {
-        app.registry.set(role, Some(id));
-    } else if app.registry.get(Role::Bar).is_none() && !app.registry.has_pending(Role::Bar) {
-        app.registry.set(Role::Bar, Some(id));
+    match surfaces::appeared_action(app, id) {
+        ShellAction::Map(role) => {
+            app.registry.set(role, Some(id));
+            if role == Role::Panel {
+                surfaces::resize_panel(app)
+            } else {
+                Task::none()
+            }
+        }
+        ShellAction::Close => {
+            if let Some(role) = app.registry.role(id) {
+                app.registry.set(role, None);
+            } else {
+                app.registry.cancel(id);
+            }
+            iced::window::close(id)
+        }
+        ShellAction::Ignore => Task::none(),
     }
-    Task::none()
 }
 
 pub fn shell_closed(app: &mut App, id: Id) -> Task<Message> {

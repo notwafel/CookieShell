@@ -137,4 +137,12 @@ mod tests {
         assert_eq!(model.grid.get(1), Some(&Some(1))); // Tue 1 Dec
         assert_eq!(model.grid.iter().filter(|cell| cell.is_some()).count(), 31);
     }
+
+    #[test]
+    fn thirty_day_month_has_thirty_cells() {
+        let model = TodayModel::for_date(&Local.with_ymd_and_hms(2026, 4, 15, 12, 0, 0).unwrap());
+        assert_eq!(model.month_name, "April");
+        assert_eq!(model.grid.iter().filter(|cell| cell.is_some()).count(), 30);
+        assert!(!model.grid.contains(&Some(31)));
+    }
 }

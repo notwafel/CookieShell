@@ -42,7 +42,9 @@ impl Tab {
         }
     }
 
-    /// Panel content height for this tab, in logical pixels.
+    /// Total panel surface height for this tab, in logical pixels, including
+    /// the tab bar. Tab bodies must fit inside it with `Length::Fill` and
+    /// scroll when they overflow.
     pub fn height(self) -> u16 {
         match self {
             Self::Today => 420,

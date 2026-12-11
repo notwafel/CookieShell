@@ -58,8 +58,15 @@ impl Registry {
         self.ids.get(&role).copied()
     }
 
+    /// The reserved id for a surface that has not appeared yet.
+    pub fn pending(&self, role: Role) -> Option<Id> {
+        self.reserved
+            .iter()
+            .find_map(|(id, pending)| (*pending == role).then_some(*id))
+    }
+
     pub fn has_pending(&self, role: Role) -> bool {
-        self.reserved.values().any(|pending| *pending == role)
+        self.pending(role).is_some()
     }
 
     pub fn set(&mut self, role: Role, id: Option<Id>) {
@@ -76,32 +83,64 @@ impl Registry {
     }
 }
 
-/// Open the panel and its scrim; refuses while fullscreen or already open.
-pub fn open_panel(app: &mut App) -> Task<Message> {
-    if app.feed.fullscreen().is_some() {
-        app.panel.close();
-        return Task::none();
+/// What to do with a shell that just appeared.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ShellAction {
+    /// Map the id to this role.
+    Map(Role),
+    /// The surface is stale; close it and leave the registry empty.
+    Close,
+    /// Unknown shell before the bar exists: wait for the boot fallback.
+    Ignore,
+}
+
+/// Decide a newly appeared shell's fate from current state.
+pub(crate) fn appeared_action(app: &App, id: Id) -> ShellAction {
+    if let Some(role) = app.registry.role(id) {
+        if matches!(role, Role::Panel | Role::Scrim) && !app.panel.open {
+            ShellAction::Close
+        } else {
+            ShellAction::Map(role)
+        }
+    } else if app.registry.get(Role::Bar).is_some() {
+        // Defensive: nothing may stay mapped without a role once the bar exists.
+        ShellAction::Close
+    } else if !app.registry.has_pending(Role::Bar) {
+        ShellAction::Map(Role::Bar)
+    } else {
+        ShellAction::Ignore
     }
+}
+
+/// Open the panel and its scrim, scrim first.
+pub fn open_panel(app: &mut App) -> Task<Message> {
     if app.registry.get(Role::Panel).is_some() || app.registry.has_pending(Role::Panel) {
         return Task::none();
     }
-    spawn(app, Role::Scrim, scrim_settings(app)).chain(spawn(app, Role::Panel, panel_settings(app)))
+    let mut task = Task::none();
+    for (role, settings) in panel_surfaces(app) {
+        task = task.chain(spawn(app, role, settings));
+    }
+    task
 }
 
-/// Close the panel first, then the scrim.
+/// Close the panel first, then the scrim; pending surfaces are closed too.
 pub fn close_panel(app: &mut App) -> Task<Message> {
-    despawn(app, Role::Panel).chain(despawn(app, Role::Scrim))
+    close_role(app, Role::Panel).chain(close_role(app, Role::Scrim))
 }
 
 /// Resize the mapped panel to the current tab height.
-///
-/// shortcut: a tab change before the surface's first `ShellAppeared` is
-/// skipped; the pending surface keeps the height it was created with.
 pub fn resize_panel(app: &mut App) -> Task<Message> {
-    let Some(id) = app.registry.get(Role::Panel) else {
-        return Task::none();
-    };
-    Task::done(Message::LayoutChange {
+    match layout_change(app) {
+        Some(message) => Task::done(message),
+        None => Task::none(),
+    }
+}
+
+/// Layout change for the mapped panel, if any.
+pub(crate) fn layout_change(app: &App) -> Option<Message> {
+    let id = app.registry.get(Role::Panel)?;
+    Some(Message::LayoutChange {
         id,
         anchor: Anchor::Top,
         size: panel_size(app),
@@ -124,13 +163,25 @@ pub fn output_option(output: &str) -> OutputOption {
     }
 }
 
+/// Surfaces to create, in creation order: scrim under the panel.
+fn panel_surfaces(app: &App) -> [(Role, NewLayerShellSettings); 2] {
+    [
+        (Role::Scrim, scrim_settings(app)),
+        (Role::Panel, panel_settings(app)),
+    ]
+}
+
 fn spawn(app: &mut App, role: Role, settings: NewLayerShellSettings) -> Task<Message> {
     let id = app.registry.reserve(role);
     Task::done(Message::NewLayerShell { settings, id })
 }
 
-fn despawn(app: &mut App, role: Role) -> Task<Message> {
-    let id = app.registry.get(role);
+fn close_target(registry: &Registry, role: Role) -> Option<Id> {
+    registry.get(role).or_else(|| registry.pending(role))
+}
+
+fn close_role(app: &mut App, role: Role) -> Task<Message> {
+    let id = close_target(&app.registry, role);
     app.registry.set(role, None);
     match id {
         Some(id) => iced::window::close(id),
@@ -224,6 +275,33 @@ mod tests {
         registry.set(Role::Panel, Some(id));
         assert_eq!(registry.get(Role::Panel), Some(id));
         assert!(!registry.has_pending(Role::Panel));
+    }
+
+    #[test]
+    fn close_target_prefers_mapped_then_pending() {
+        let mut registry = Registry::default();
+        let pending = registry.reserve(Role::Scrim);
+        assert_eq!(close_target(&registry, Role::Scrim), Some(pending));
+        let mapped = Id::unique();
+        registry.set(Role::Scrim, Some(mapped));
+        assert_eq!(close_target(&registry, Role::Scrim), Some(mapped));
+        assert_eq!(close_target(&registry, Role::Panel), None);
+    }
+
+    #[test]
+    fn open_surfaces_start_with_the_scrim() {
+        let app = App::new(Config::default());
+        let roles: Vec<Role> = panel_surfaces(&app).iter().map(|(role, _)| *role).collect();
+        assert_eq!(roles, vec![Role::Scrim, Role::Panel]);
+    }
+
+    #[test]
+    fn reserved_panel_is_closed_while_panel_state_is_closed() {
+        let mut app = App::new(Config::default());
+        let id = app.registry.reserve(Role::Panel);
+        assert_eq!(appeared_action(&app, id), ShellAction::Close);
+        app.panel.open = true;
+        assert_eq!(appeared_action(&app, id), ShellAction::Map(Role::Panel));
     }
 
     #[test]

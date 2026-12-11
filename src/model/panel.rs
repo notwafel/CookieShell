@@ -2,7 +2,7 @@
 
 use crate::tabs::{Tab, lyrics_height};
 
-/// Expanded panel state; heights and surface plumbing land in Task 10.
+/// Expanded panel state: visibility, selected tab and lyrics mode.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct PanelState {
     pub open: bool,

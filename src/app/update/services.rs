@@ -30,10 +30,14 @@ pub fn driftwm(app: &mut App, snapshot: StateSnapshot) -> Task<Message> {
     app.feed.ingest(snapshot);
 
     if app.cfg.bar.hide_on_fullscreen && fullscreen {
-        if let Some(id) = app.registry.get(Role::Bar) {
-            app.registry.set(Role::Bar, None);
-            return Task::done(Message::RemoveWindow(id));
-        }
+        let bar = match app.registry.get(Role::Bar) {
+            Some(id) => {
+                app.registry.set(Role::Bar, None);
+                Task::done(Message::RemoveWindow(id))
+            }
+            None => Task::none(),
+        };
+        return Task::batch([bar, super::panel::panel_dismiss(app)]);
     }
     Task::none()
 }

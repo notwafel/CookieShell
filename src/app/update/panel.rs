@@ -42,6 +42,9 @@ pub fn menu_dismiss(_app: &mut App) -> Task<Message> {
 }
 
 fn open(app: &mut App) -> Task<Message> {
+    if app.feed.fullscreen().is_some() {
+        return close(app);
+    }
     let task = surfaces::open_panel(app);
     sync_width(app);
     task

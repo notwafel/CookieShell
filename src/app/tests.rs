@@ -158,9 +158,9 @@ fn shell_appeared_falls_back_to_bar() {
 #[test]
 fn reserved_non_bar_surface_is_not_the_bar() {
     let mut app = App::new(Config::default());
-    let id = app.registry.reserve(Role::Panel);
+    let id = app.registry.reserve(Role::Menu);
     let _ = app.update(Message::ShellAppeared(shell(id)));
-    assert_eq!(app.registry.get(Role::Panel), Some(id));
+    assert_eq!(app.registry.get(Role::Menu), Some(id));
     assert_eq!(app.registry.get(Role::Bar), None);
 }
 
@@ -199,10 +199,85 @@ fn island_toggle_reserves_panel_and_scrim() {
 fn escape_closes_the_panel() {
     let mut app = App::new(Config::default());
     let _ = app.update(Message::IslandToggle);
+    let panel = app.registry.pending(Role::Panel).expect("panel reserved");
+    let scrim = app.registry.pending(Role::Scrim).expect("scrim reserved");
     let _ = app.update(Message::Escape);
     assert!(!app.panel.open);
-    assert!(!app.registry.has_pending(Role::Panel));
-    assert!(!app.registry.has_pending(Role::Scrim));
+    assert_eq!(app.registry.role(panel), None);
+    assert_eq!(app.registry.role(scrim), None);
+    assert_eq!(app.registry.pending(Role::Panel), None);
+    assert_eq!(app.registry.pending(Role::Scrim), None);
+}
+
+#[test]
+fn late_shell_appearance_after_close_is_not_mapped() {
+    use crate::app::surfaces::{ShellAction, appeared_action};
+
+    let mut app = App::new(Config::default());
+    let bar = app.registry.reserve(Role::Bar);
+    let _ = app.update(Message::ShellAppeared(shell(bar)));
+    let _ = app.update(Message::IslandToggle);
+    let panel = app.registry.pending(Role::Panel).expect("panel reserved");
+    let scrim = app.registry.pending(Role::Scrim).expect("scrim reserved");
+    let _ = app.update(Message::Escape);
+
+    for id in [panel, scrim] {
+        assert_eq!(appeared_action(&app, id), ShellAction::Close);
+        let _ = app.update(Message::ShellAppeared(shell(id)));
+        assert_eq!(app.registry.role(id), None);
+    }
+    assert_eq!(app.registry.get(Role::Panel), None);
+    assert_eq!(app.registry.get(Role::Scrim), None);
+}
+
+#[test]
+fn unknown_shell_is_closed_once_bar_is_mapped() {
+    use crate::app::surfaces::{ShellAction, appeared_action};
+
+    let mut app = App::new(Config::default());
+    let bar = app.registry.reserve(Role::Bar);
+    let _ = app.update(Message::ShellAppeared(shell(bar)));
+    let stray = Id::unique();
+    assert_eq!(appeared_action(&app, stray), ShellAction::Close);
+    let _ = app.update(Message::ShellAppeared(shell(stray)));
+    assert_eq!(app.registry.role(stray), None);
+    assert_eq!(app.registry.get(Role::Bar), Some(bar));
+}
+
+#[test]
+fn tab_switch_emits_layout_change_for_the_mapped_panel() {
+    use crate::app::surfaces::{layout_change, panel_size};
+
+    let mut app = App::new(Config::default());
+    let _ = app.update(Message::IslandToggle);
+    let panel = app.registry.pending(Role::Panel).expect("panel reserved");
+    let _ = app.update(Message::ShellAppeared(shell(panel)));
+    assert_eq!(app.registry.get(Role::Panel), Some(panel));
+    let before = panel_size(&app);
+
+    let _ = app.update(Message::IslandTab(crate::tabs::Tab::System));
+    let Some(Message::LayoutChange { id, anchor, size }) = layout_change(&app) else {
+        panic!("mapped panel must emit a layout change");
+    };
+    assert_eq!(id, panel);
+    assert_eq!(anchor, iced_exwlshell::reexport::Anchor::Top);
+    assert_ne!(size, before);
+}
+
+#[test]
+fn fullscreen_closes_an_open_panel_and_scrim() {
+    let mut app = App::new(Config::default());
+    let _ = app.update(Message::IslandToggle);
+    let panel = app.registry.pending(Role::Panel).expect("panel reserved");
+    let scrim = app.registry.pending(Role::Scrim).expect("scrim reserved");
+
+    let _ = app.update(Message::Driftwm(StateSnapshot {
+        fullscreen: Some(ScreenWindow::default()),
+        ..Default::default()
+    }));
+    assert!(!app.panel.open);
+    assert_eq!(app.registry.role(panel), None);
+    assert_eq!(app.registry.role(scrim), None);
 }
 
 #[test]
