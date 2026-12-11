@@ -49,11 +49,23 @@ pub enum ReloadKind {
 /// Default config path: `$XDG_CONFIG_HOME/cookieshell/config.toml`, else
 /// `$HOME/.config/cookieshell/config.toml`.
 pub fn path() -> PathBuf {
-    let base = std::env::var_os("XDG_CONFIG_HOME")
+    path_from(
+        std::env::var_os("XDG_CONFIG_HOME").as_deref(),
+        std::env::var_os("HOME").as_deref(),
+    )
+}
+
+/// Resolve the config path from raw environment values.
+///
+/// With neither `XDG_CONFIG_HOME` nor `HOME`, the base is `.`, i.e.
+/// `./cookieshell/config.toml`: deliberate and visible rather than a silent
+/// read from some other directory.
+fn path_from(xdg: Option<&std::ffi::OsStr>, home: Option<&std::ffi::OsStr>) -> PathBuf {
+    let base = xdg
         .filter(|value| !value.is_empty())
         .map(PathBuf::from)
-        .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".config")))
-        .unwrap_or_default();
+        .or_else(|| home.map(|home| PathBuf::from(home).join(".config")))
+        .unwrap_or_else(|| PathBuf::from("."));
     base.join("cookieshell").join("config.toml")
 }
 
@@ -153,6 +165,58 @@ mod tests {
     }
 
     #[test]
+    fn malformed_toml_is_parse_error() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("config.toml");
+        std::fs::write(&p, "[bar\n").unwrap();
+        assert!(matches!(load(&p), Err(ConfigError::Parse { .. })));
+    }
+
+    #[test]
+    fn type_mismatch_is_parse_error() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("config.toml");
+        std::fs::write(&p, "[bar]\nheight = \"tall\"\n").unwrap();
+        assert!(matches!(load(&p), Err(ConfigError::Parse { .. })));
+    }
+
+    #[test]
+    fn path_prefers_xdg_config_home() {
+        let path = path_from(
+            Some(std::ffi::OsStr::new("/xdg")),
+            Some(std::ffi::OsStr::new("/home/u")),
+        );
+        assert_eq!(path, PathBuf::from("/xdg/cookieshell/config.toml"));
+    }
+
+    #[test]
+    fn path_falls_back_to_home_config() {
+        let path = path_from(None, Some(std::ffi::OsStr::new("/home/u")));
+        assert_eq!(
+            path,
+            PathBuf::from("/home/u/.config/cookieshell/config.toml")
+        );
+    }
+
+    #[test]
+    fn path_ignores_empty_xdg() {
+        let path = path_from(
+            Some(std::ffi::OsStr::new("")),
+            Some(std::ffi::OsStr::new("/home/u")),
+        );
+        assert_eq!(
+            path,
+            PathBuf::from("/home/u/.config/cookieshell/config.toml")
+        );
+    }
+
+    #[test]
+    fn path_without_env_is_relative() {
+        let path = path_from(None, None);
+        assert_eq!(path, PathBuf::from("./cookieshell/config.toml"));
+    }
+
+    #[test]
     fn reload_kind_flags_geometry() {
         let a = Config::default();
         let mut b = a.clone();
@@ -177,6 +241,20 @@ mod tests {
         assert_eq!(
             reload_kind(&a, &b),
             ReloadKind::NeedsRestart("island.width_collapsed")
+        );
+    }
+
+    #[test]
+    fn reload_kind_flags_output_and_expanded_width() {
+        let a = Config::default();
+        let mut b = a.clone();
+        b.bar.output = "DP-1".into();
+        assert_eq!(reload_kind(&a, &b), ReloadKind::NeedsRestart("bar.output"));
+        b = a.clone();
+        b.island.width_expanded = 700;
+        assert_eq!(
+            reload_kind(&a, &b),
+            ReloadKind::NeedsRestart("island.width_expanded")
         );
     }
 
