@@ -22,6 +22,8 @@ use crate::model::desktops::{DesktopSet, DesktopState};
 use crate::model::feed::FeedState;
 use crate::model::island::IslandState;
 use crate::model::panel::PanelState;
+use crate::services::ServiceState;
+use crate::services::sysinfo::Snapshot;
 use crate::services::weather::Weather;
 use crate::theme::Theme;
 
@@ -42,6 +44,12 @@ pub struct App {
     pub panel: PanelState,
     pub island: IslandState,
     pub weather: Option<Weather>,
+    /// Latest System tab poll; `Unavailable` renders every value as `—`.
+    pub sys: ServiceState<Snapshot>,
+    /// WiFi `(SSID, IP)`; stays `None` until Task 14 wires the service.
+    pub wifi: Option<(String, String)>,
+    /// Battery percentage; stays `None` until Task 16 wires the service.
+    pub battery: Option<u8>,
     /// Audio volume in percent; stays `None` until Task 13 wires the service.
     pub volume: Option<u8>,
     pub clock_date: String,

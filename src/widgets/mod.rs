@@ -3,6 +3,7 @@
 pub mod card;
 pub mod icon;
 pub mod pill;
+pub mod ring;
 
 pub use card::card;
 pub use icon::icon;

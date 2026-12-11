@@ -8,6 +8,7 @@ use crate::model::desktops::DesktopSet;
 use crate::model::feed::FeedState;
 use crate::model::island::IslandState;
 use crate::model::panel::PanelState;
+use crate::services::ServiceState;
 use crate::theme::Theme;
 use crate::util::time::bar_clock;
 
@@ -31,6 +32,9 @@ impl App {
             panel: PanelState::default(),
             island,
             weather: None,
+            sys: ServiceState::Unavailable("waiting for the first sample"),
+            wifi: None,
+            battery: None,
             volume: None,
             clock_date,
             clock_time,

@@ -4,6 +4,7 @@ mod core;
 mod desktop;
 mod panel;
 mod services;
+mod system;
 
 use iced::Task;
 
@@ -16,6 +17,8 @@ pub fn update(app: &mut App, message: Message) -> Task<Message> {
         Message::Tick => Task::batch([core::tick(app), desktop::tick(app)]),
         Message::AnimationTick => core::animation_tick(app),
         Message::Weather(weather) => services::weather(app, weather),
+        Message::Sys(state) => system::snapshot(app, state),
+        Message::SystemShortcut(action) => system::shortcut(app, action),
         Message::Event(event) => core::event(app, event),
         Message::Escape => core::escape(app),
         Message::Driftwm(snapshot) => services::driftwm(app, snapshot),

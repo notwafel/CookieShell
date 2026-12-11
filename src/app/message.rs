@@ -6,8 +6,11 @@ use iced_exwlshell::shell::ShellInfo;
 use crate::config::Config;
 use crate::ipc::proto::StateSnapshot;
 use crate::ipc::server::Request;
+use crate::services::ServiceState;
+use crate::services::sysinfo::Snapshot;
 use crate::services::weather::Weather;
 use crate::tabs::Tab;
+use crate::tabs::system::Action;
 
 /// Every later task adds its own variants here; no task edits another's.
 #[iced_exwlshell::to_exwlshell_message]
@@ -21,6 +24,8 @@ pub enum Message {
     /// 16 ms frame while the island width is animating.
     AnimationTick,
     Weather(Option<Weather>),
+    Sys(ServiceState<Snapshot>),
+    SystemShortcut(Action),
     Event(iced::Event),
     Escape,
     DesktopPressed(usize),

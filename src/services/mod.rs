@@ -1,5 +1,6 @@
 //! External services: their state, or why they are unavailable.
 
+pub mod sysinfo;
 pub mod weather;
 
 /// Every service task stores one of these instead of panicking on failure.

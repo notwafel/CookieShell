@@ -6,7 +6,8 @@ use std::time::Duration;
 use iced::Subscription;
 
 use crate::ipc;
-use crate::services::weather;
+use crate::services::{sysinfo, weather};
+use crate::tabs::Tab;
 
 use super::{App, Message};
 
@@ -27,9 +28,19 @@ impl App {
             iced::time::every(Duration::from_secs(1)).map(|_| Message::Tick),
             animation(self.island.settled()),
             weather,
+            system_poll(self.panel.open, self.panel.tab),
             iced::event::listen_with(keyboard_event),
             iced::window::close_events().map(Message::ShellClosed),
         ])
+    }
+}
+
+/// sysinfo polls only while the System tab is the open one.
+fn system_poll(open: bool, tab: Tab) -> Subscription<Message> {
+    if open && tab == Tab::System {
+        sysinfo::subscription()
+    } else {
+        Subscription::none()
     }
 }
 
@@ -62,5 +73,12 @@ mod tests {
     fn animation_subscribes_only_while_moving() {
         assert_eq!(animation(true).units(), 0);
         assert_eq!(animation(false).units(), 1);
+    }
+
+    #[test]
+    fn sysinfo_polls_only_on_the_open_system_tab() {
+        assert_eq!(system_poll(false, Tab::System).units(), 0);
+        assert_eq!(system_poll(true, Tab::Today).units(), 0);
+        assert_eq!(system_poll(true, Tab::System).units(), 1);
     }
 }

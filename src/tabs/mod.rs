@@ -1,5 +1,6 @@
 //! Panel tabs: one enum and one dispatch point for every tab body.
 
+pub mod system;
 pub mod today;
 
 use iced::Element;
@@ -64,6 +65,7 @@ pub fn lyrics_height() -> u16 {
 pub fn view(app: &App, tab: Tab) -> Element<'_, Message> {
     match tab {
         Tab::Today => today::view(app),
+        Tab::System => system::view(app),
         other => iced::widget::container(iced::widget::text(other.label())).into(),
     }
 }
