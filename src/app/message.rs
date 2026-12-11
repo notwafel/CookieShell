@@ -7,6 +7,8 @@ use crate::config::Config;
 use crate::ipc::proto::StateSnapshot;
 use crate::ipc::server::Request;
 use crate::services::ServiceState;
+use crate::services::audio::AudioState;
+use crate::services::power;
 use crate::services::sysinfo::Snapshot;
 use crate::services::weather::Weather;
 use crate::tabs::Tab;
@@ -40,6 +42,22 @@ pub enum Message {
     LyricsToggle,
     PanelDismiss,
     MenuDismiss,
+    /// Default sink/source reading, or why `wpctl` did not answer.
+    Audio(ServiceState<AudioState>),
+    /// Result of a volume or mute command; only failures carry text.
+    AudioCommand(Result<(), String>),
+    /// One wheel notch on the volume icon.
+    VolumeStep(i8),
+    /// Slider value while dragging; not sent to `wpctl`.
+    VolumePreview(u8),
+    /// Slider value on release; applied and sent to `wpctl`.
+    VolumeSet(u8),
+    MuteToggle,
+    MicMuteToggle,
+    OpenPowerMenu,
+    OpenVolumeMenu,
+    OpenIslandMenu,
+    PowerAction(power::Action),
     ConfigReloaded(Box<Config>),
     Ipc(Request),
 }

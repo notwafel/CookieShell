@@ -10,6 +10,7 @@ use crate::model::island::IslandState;
 use crate::model::panel::PanelState;
 use crate::services::ServiceState;
 use crate::services::hostinfo;
+use crate::surfaces::menu::MenuState;
 use crate::theme::Theme;
 use crate::util::time::bar_clock;
 
@@ -38,6 +39,11 @@ impl App {
             wifi: None,
             battery: None,
             volume: None,
+            audio: ServiceState::Unavailable("waiting for the first sample"),
+            menu: MenuState::default(),
+            pending_confirm: None,
+            last_volume_step: None,
+            volume_preview: None,
             clock_date,
             clock_time,
             last_camera_change: None,

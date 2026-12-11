@@ -6,7 +6,7 @@ use std::time::Duration;
 use iced::Subscription;
 
 use crate::ipc;
-use crate::services::{hostinfo, sysinfo, weather};
+use crate::services::{audio, hostinfo, sysinfo, weather};
 use crate::tabs::Tab;
 
 use super::{App, Message};
@@ -30,6 +30,7 @@ impl App {
             weather,
             system_poll(self.panel.open, self.panel.tab),
             host_poll(self.panel.open, self.panel.tab),
+            audio_poll(self.cfg.bar.hide_on_fullscreen && self.feed.fullscreen().is_some()),
             hostinfo::updates_subscription(),
             iced::event::listen_with(keyboard_event),
             iced::window::close_events().map(Message::ShellClosed),
@@ -52,6 +53,15 @@ fn host_poll(open: bool, tab: Tab) -> Subscription<Message> {
         hostinfo::uptime_subscription()
     } else {
         Subscription::none()
+    }
+}
+
+/// Audio polls unless the bar is hidden for a fullscreen window.
+fn audio_poll(bar_hidden: bool) -> Subscription<Message> {
+    if bar_hidden {
+        Subscription::none()
+    } else {
+        audio::subscription()
     }
 }
 
@@ -98,5 +108,11 @@ mod tests {
         assert_eq!(host_poll(false, Tab::About).units(), 0);
         assert_eq!(host_poll(true, Tab::Today).units(), 0);
         assert_eq!(host_poll(true, Tab::About).units(), 1);
+    }
+
+    #[test]
+    fn audio_polls_unless_the_bar_is_hidden() {
+        assert_eq!(audio_poll(false).units(), 1);
+        assert_eq!(audio_poll(true).units(), 0);
     }
 }

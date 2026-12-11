@@ -18,10 +18,11 @@ pub fn shell_appeared(app: &mut App, info: ShellInfo) -> Task<Message> {
     match action {
         ShellAction::Map(role) => {
             app.registry.set(role, Some(id));
-            if role == Role::Panel {
-                surfaces::resize_panel(app)
-            } else {
-                Task::none()
+            match role {
+                Role::Panel => surfaces::resize_panel(app),
+                // Entries may have changed while the menu surface was pending.
+                Role::Menu => surfaces::resize_menu(app),
+                Role::Bar | Role::Scrim => Task::none(),
             }
         }
         ShellAction::Close => {
@@ -57,7 +58,13 @@ pub fn tick(app: &mut App) -> Task<Message> {
         (true, Some(id)) => Task::done(Message::RedrawWindow(id)),
         _ => Task::none(),
     };
-    Task::batch([redraw, reopen_bar(app)])
+    // A stale "Reboot?" label must revert even though Tick is not redrawn.
+    let expired = super::services::expire_confirm(app);
+    let menu_redraw = match (expired, app.registry.get(Role::Menu)) {
+        (true, Some(id)) => Task::done(Message::RedrawWindow(id)),
+        _ => Task::none(),
+    };
+    Task::batch([redraw, reopen_bar(app), menu_redraw])
 }
 
 pub fn event(_app: &mut App, event: iced::Event) -> Task<Message> {

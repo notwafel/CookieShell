@@ -49,6 +49,9 @@ fn byte_at(bytes: &[u8], index: usize) -> Option<u8> {
     Some(nibble(*bytes.get(index)?)? * 16 + nibble(*bytes.get(index + 1)?)?)
 }
 
+/// Destructive actions (Reboot, Shutdown, tray Quit); not configurable yet.
+const DANGER: &str = "#ff6b6b";
+
 /// Colors parsed from `[bar]`, with defaults for invalid values.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Palette {
@@ -57,6 +60,7 @@ pub struct Palette {
     pub muted: Color,
     pub accent: Color,
     pub border: Color,
+    pub danger: Color,
 }
 
 /// Font family name and base size.
@@ -116,6 +120,7 @@ impl Theme {
                 muted: color("bar.muted", &config.bar.muted, &defaults.muted),
                 accent: color("bar.accent", &config.bar.accent, &defaults.accent),
                 border: color("bar.border", &config.bar.border, &defaults.border),
+                danger: parse_color(DANGER).unwrap_or(Color::BLACK),
             },
             text: TextStyle {
                 font: config.bar.font.clone(),

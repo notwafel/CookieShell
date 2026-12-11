@@ -23,9 +23,12 @@ use crate::model::feed::FeedState;
 use crate::model::island::IslandState;
 use crate::model::panel::PanelState;
 use crate::services::ServiceState;
+use crate::services::audio::AudioState;
 use crate::services::hostinfo::HostInfo;
+use crate::services::power;
 use crate::services::sysinfo::Snapshot;
 use crate::services::weather::Weather;
+use crate::surfaces::menu::MenuState;
 use crate::theme::Theme;
 
 pub use message::Message;
@@ -53,8 +56,18 @@ pub struct App {
     pub wifi: Option<(String, String)>,
     /// Battery percentage; stays `None` until Task 16 wires the service.
     pub battery: Option<u8>,
-    /// Audio volume in percent; stays `None` until Task 13 wires the service.
+    /// Audio volume in percent; `None` until the first `wpctl` reading.
     pub volume: Option<u8>,
+    /// Default sink and source reading from the audio service.
+    pub audio: ServiceState<AudioState>,
+    /// Contents of the open menu surface.
+    pub menu: MenuState,
+    /// Power action waiting for its second click within the confirm window.
+    pub pending_confirm: Option<(power::Action, Instant)>,
+    /// Instant of the last wheel step, for the 40 ms debounce.
+    pub last_volume_step: Option<Instant>,
+    /// Slider value while dragging, before `wpctl` is told.
+    pub volume_preview: Option<u8>,
     pub clock_date: String,
     pub clock_time: String,
     /// Instant of the last camera change; drives fixed-mode snap-back.
@@ -75,7 +88,8 @@ impl App {
             Some(Role::Bar) => crate::surfaces::bar::view(self),
             Some(Role::Panel) => crate::surfaces::panel::view(self),
             Some(Role::Scrim) => crate::surfaces::scrim::view(),
-            Some(Role::Menu) | None => iced::widget::container(iced::widget::text("")).into(),
+            Some(Role::Menu) => crate::surfaces::menu::surface(self),
+            None => iced::widget::container(iced::widget::text("")).into(),
         }
     }
 }

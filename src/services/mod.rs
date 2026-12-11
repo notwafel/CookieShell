@@ -1,6 +1,8 @@
 //! External services: their state, or why they are unavailable.
 
+pub mod audio;
 pub mod hostinfo;
+pub mod power;
 pub mod sysinfo;
 pub mod weather;
 

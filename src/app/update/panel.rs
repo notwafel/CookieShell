@@ -1,9 +1,13 @@
-//! Panel open/close/tab handlers; all paths go through the surface helpers.
+//! Panel and menu open/close/tab handlers; all paths go through the surface helpers.
 
 use iced::Task;
 
 use crate::app::{App, Message, surfaces};
+use crate::services::ServiceState;
+use crate::surfaces::menu::MenuState;
 use crate::tabs::Tab;
+use crate::views;
+use crate::views::right::{power, status};
 
 pub fn island_toggle(app: &mut App) -> Task<Message> {
     if app.panel.toggle() {
@@ -37,14 +41,49 @@ pub fn panel_dismiss(app: &mut App) -> Task<Message> {
     close(app)
 }
 
-pub fn menu_dismiss(_app: &mut App) -> Task<Message> {
-    Task::none()
+pub fn menu_dismiss(app: &mut App) -> Task<Message> {
+    close(app)
+}
+
+/// Power button click: the menu lists every action.
+pub fn open_power_menu(app: &mut App) -> Task<Message> {
+    open_menu(app, power::menu(app))
+}
+
+/// Volume icon click: slider plus mute rows; nothing without audio.
+pub fn open_volume_menu(app: &mut App) -> Task<Message> {
+    if !matches!(app.audio, ServiceState::Ready(_)) {
+        return Task::none();
+    }
+    open_menu(app, status::menu(app))
+}
+
+/// Island right click: the quick menu; nothing without audio.
+pub fn open_island_menu(app: &mut App) -> Task<Message> {
+    if !matches!(app.audio, ServiceState::Ready(_)) {
+        return Task::none();
+    }
+    open_menu(app, views::island::quick_menu(app))
+}
+
+fn open_menu(app: &mut App, state: MenuState) -> Task<Message> {
+    if app.feed.fullscreen().is_some() {
+        return close(app);
+    }
+    app.pending_confirm = None;
+    app.volume_preview = None;
+    app.menu = state;
+    app.panel.close();
+    sync_width(app);
+    surfaces::open_menu(app)
 }
 
 fn open(app: &mut App) -> Task<Message> {
     if app.feed.fullscreen().is_some() {
         return close(app);
     }
+    app.pending_confirm = None;
+    app.volume_preview = None;
     let task = surfaces::open_panel(app);
     sync_width(app);
     task
@@ -52,8 +91,11 @@ fn open(app: &mut App) -> Task<Message> {
 
 fn close(app: &mut App) -> Task<Message> {
     app.panel.close();
+    app.menu.open = false;
+    app.pending_confirm = None;
+    app.volume_preview = None;
     sync_width(app);
-    surfaces::close_panel(app)
+    surfaces::close_overlays(app)
 }
 
 /// Aim the island spring at the width matching the panel state.

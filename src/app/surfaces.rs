@@ -15,6 +15,8 @@ use super::{App, Message};
 pub const PANEL_NAMESPACE: &str = "cookieshell-panel";
 /// Namespace for the click-catching scrim.
 pub const SCRIM_NAMESPACE: &str = "cookieshell-scrim";
+/// Namespace for the shared menu surface.
+pub const MENU_NAMESPACE: &str = "cookieshell-menu";
 
 /// The four layer surfaces the shell owns.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -133,10 +135,16 @@ pub(crate) fn appeared_action(app: &App, id: Id) -> ShellAction {
         return ShellAction::Close;
     }
     if let Some(role) = app.registry.role(id) {
-        if matches!(role, Role::Panel | Role::Scrim) && !app.panel.open {
-            ShellAction::Close
-        } else {
+        let open = match role {
+            Role::Bar => true,
+            Role::Panel => app.panel.open,
+            Role::Menu => app.menu.open,
+            Role::Scrim => app.panel.open || app.menu.open,
+        };
+        if open {
             ShellAction::Map(role)
+        } else {
+            ShellAction::Close
         }
     } else if app.registry.get(Role::Bar).is_some() {
         // Defensive: nothing may stay mapped without a role once the bar exists.
@@ -148,21 +156,41 @@ pub(crate) fn appeared_action(app: &App, id: Id) -> ShellAction {
     }
 }
 
-/// Open the panel and its scrim, scrim first.
+/// Open the panel and its scrim, scrim first; an open menu closes.
 pub fn open_panel(app: &mut App) -> Task<Message> {
     if app.registry.get(Role::Panel).is_some() || app.registry.has_pending(Role::Panel) {
         return Task::none();
     }
     let mut task = Task::none();
-    for (role, settings) in panel_surfaces(app) {
-        task = task.chain(spawn(app, role, settings));
+    if app.menu.open {
+        app.menu.open = false;
+        task = task.chain(close_role(app, Role::Menu));
     }
-    task
+    task.chain(ensure_scrim(app))
+        .chain(spawn(app, Role::Panel, panel_settings(app)))
 }
 
-/// Close the panel first, then the scrim; pending surfaces are closed too.
-pub fn close_panel(app: &mut App) -> Task<Message> {
-    close_role(app, Role::Panel).chain(close_role(app, Role::Scrim))
+/// Open (or resize) the menu surface, closing the panel but keeping the scrim.
+pub fn open_menu(app: &mut App) -> Task<Message> {
+    let mut task = Task::none();
+    if app.panel.open {
+        app.panel.close();
+        task = task.chain(close_role(app, Role::Panel));
+    }
+    task = task.chain(ensure_scrim(app));
+
+    if app.registry.get(Role::Menu).is_some() || app.registry.has_pending(Role::Menu) {
+        task.chain(resize_menu(app))
+    } else {
+        task.chain(spawn(app, Role::Menu, menu_settings(app)))
+    }
+}
+
+/// Close the panel, the menu and the scrim; pending surfaces are closed too.
+pub fn close_overlays(app: &mut App) -> Task<Message> {
+    close_role(app, Role::Panel)
+        .chain(close_role(app, Role::Menu))
+        .chain(close_role(app, Role::Scrim))
 }
 
 /// Resize the mapped panel to the current tab height.
@@ -196,6 +224,26 @@ pub(crate) fn resize_request(app: &App) -> Option<LayoutRequest> {
     })
 }
 
+/// Resize the mapped menu to the current entry set.
+pub fn resize_menu(app: &mut App) -> Task<Message> {
+    let Some(id) = app.registry.get(Role::Menu) else {
+        return Task::none();
+    };
+    Task::done(Message::LayoutChange {
+        id,
+        anchor: Anchor::Top | Anchor::Right,
+        size: menu_size(app),
+    })
+}
+
+/// Surface size for the current menu state.
+pub fn menu_size(app: &App) -> LayerSize {
+    LayerSize::px(
+        u32::from(crate::surfaces::menu::WIDTH),
+        u32::from(crate::surfaces::menu::surface_height(&app.menu)).max(1),
+    )
+}
+
 /// Surface size for the current tab and lyrics mode.
 pub fn panel_size(app: &App) -> LayerSize {
     LayerSize::px(
@@ -212,12 +260,13 @@ pub fn output_option(output: &str) -> OutputOption {
     }
 }
 
-/// Surfaces to create, in creation order: scrim under the panel.
-fn panel_surfaces(app: &App) -> [(Role, NewLayerShellSettings); 2] {
-    [
-        (Role::Scrim, scrim_settings(app)),
-        (Role::Panel, panel_settings(app)),
-    ]
+/// Spawn the scrim if neither a mapped nor a pending one exists.
+fn ensure_scrim(app: &mut App) -> Task<Message> {
+    if app.registry.get(Role::Scrim).is_some() || app.registry.has_pending(Role::Scrim) {
+        Task::none()
+    } else {
+        spawn(app, Role::Scrim, scrim_settings(app))
+    }
 }
 
 fn spawn(app: &mut App, role: Role, settings: NewLayerShellSettings) -> Task<Message> {
@@ -273,10 +322,35 @@ fn scrim_settings(app: &App) -> NewLayerShellSettings {
     }
 }
 
-/// Panel and scrim settings are pure config plus panel state; exposed for tests.
+fn menu_settings(app: &App) -> NewLayerShellSettings {
+    let bar = &app.cfg.bar;
+    NewLayerShellSettings {
+        size: menu_size(app),
+        layer: Layer::Overlay,
+        anchor: Anchor::Top | Anchor::Right,
+        exclusive_zone: Some(-1),
+        margin: Some(Margin {
+            top: (bar.margin + bar.height) as i32,
+            ..Margin::default()
+        }),
+        keyboard_interactivity: KeyboardInteractivity::Exclusive,
+        output_option: output_option(&bar.output),
+        events_transparent: false,
+        namespace: Some(MENU_NAMESPACE.to_owned()),
+        blur_option: BlurOption::FullRegion,
+    }
+}
+
+/// Panel, scrim and menu settings are pure config plus state; exposed for tests.
 #[cfg(test)]
-pub(crate) fn test_settings(app: &App) -> (NewLayerShellSettings, NewLayerShellSettings) {
-    (panel_settings(app), scrim_settings(app))
+pub(crate) fn test_settings(
+    app: &App,
+) -> (
+    NewLayerShellSettings,
+    NewLayerShellSettings,
+    NewLayerShellSettings,
+) {
+    (panel_settings(app), scrim_settings(app), menu_settings(app))
 }
 
 #[cfg(test)]
@@ -354,10 +428,25 @@ mod tests {
     }
 
     #[test]
-    fn open_surfaces_start_with_the_scrim() {
-        let app = App::new(Config::default());
-        let roles: Vec<Role> = panel_surfaces(&app).iter().map(|(role, _)| *role).collect();
-        assert_eq!(roles, vec![Role::Scrim, Role::Panel]);
+    fn opening_the_panel_reserves_the_scrim_too() {
+        let mut app = App::new(Config::default());
+        app.panel.open = true;
+        let _ = open_panel(&mut app);
+        assert!(app.registry.has_pending(Role::Scrim));
+        assert!(app.registry.has_pending(Role::Panel));
+    }
+
+    #[test]
+    fn opening_the_menu_reserves_the_scrim_and_closes_the_panel() {
+        let mut app = App::new(Config::default());
+        app.panel.open = true;
+        app.registry.set(Role::Panel, Some(Id::unique()));
+        app.menu.open = true;
+        let _ = open_menu(&mut app);
+        assert!(app.registry.has_pending(Role::Menu));
+        assert!(app.registry.has_pending(Role::Scrim));
+        assert_eq!(app.registry.get(Role::Panel), None);
+        assert!(!app.panel.open);
     }
 
     #[test]
@@ -367,6 +456,27 @@ mod tests {
         assert_eq!(appeared_action(&app, id), ShellAction::Close);
         app.panel.open = true;
         assert_eq!(appeared_action(&app, id), ShellAction::Map(Role::Panel));
+    }
+
+    #[test]
+    fn reserved_menu_is_closed_while_menu_state_is_closed() {
+        let mut app = App::new(Config::default());
+        let id = app.registry.reserve(Role::Menu);
+        assert_eq!(appeared_action(&app, id), ShellAction::Close);
+        app.menu.open = true;
+        assert_eq!(appeared_action(&app, id), ShellAction::Map(Role::Menu));
+    }
+
+    #[test]
+    fn reserved_scrim_maps_while_either_overlay_is_open() {
+        let mut app = App::new(Config::default());
+        let id = app.registry.reserve(Role::Scrim);
+        assert_eq!(appeared_action(&app, id), ShellAction::Close);
+        app.menu.open = true;
+        assert_eq!(appeared_action(&app, id), ShellAction::Map(Role::Scrim));
+        app.menu.open = false;
+        app.panel.open = true;
+        assert_eq!(appeared_action(&app, id), ShellAction::Map(Role::Scrim));
     }
 
     #[test]
@@ -381,7 +491,7 @@ mod tests {
     #[test]
     fn panel_and_scrim_settings_do_not_reserve_space() {
         let app = App::new(Config::default());
-        let (panel, scrim) = test_settings(&app);
+        let (panel, scrim, _menu) = test_settings(&app);
         assert_eq!(panel.exclusive_zone, Some(-1));
         assert_eq!(scrim.exclusive_zone, Some(-1));
         assert_eq!(panel.margin.map(|margin| margin.top), Some(44));
@@ -396,5 +506,33 @@ mod tests {
         );
         assert_eq!(panel.namespace.as_deref(), Some(PANEL_NAMESPACE));
         assert_eq!(scrim.namespace.as_deref(), Some(SCRIM_NAMESPACE));
+    }
+
+    #[test]
+    fn menu_settings_anchor_right_and_size_from_entries() {
+        let mut app = App::new(Config::default());
+        app.menu = crate::views::right::power::menu(&app);
+        let (_, _, menu) = test_settings(&app);
+        assert_eq!(menu.anchor, Anchor::Top | Anchor::Right);
+        assert_eq!(menu.size, LayerSize::px(280, 24 + 5 * 36));
+        assert_eq!(menu.margin.map(|margin| margin.top), Some(44));
+        assert_eq!(menu.margin.map(|margin| margin.right), Some(0));
+        assert_eq!(menu.exclusive_zone, Some(-1));
+        assert_eq!(menu.layer, Layer::Overlay);
+        assert_eq!(
+            menu.keyboard_interactivity,
+            KeyboardInteractivity::Exclusive
+        );
+        assert_eq!(menu.namespace.as_deref(), Some(MENU_NAMESPACE));
+        assert_eq!(menu.blur_option, BlurOption::FullRegion);
+    }
+
+    #[test]
+    fn menu_size_grows_with_the_slider() {
+        let mut app = App::new(Config::default());
+        app.menu = crate::views::right::status::menu(&app);
+        let with_slider = menu_size(&app);
+        app.menu.slider = None;
+        assert_ne!(with_slider, menu_size(&app));
     }
 }

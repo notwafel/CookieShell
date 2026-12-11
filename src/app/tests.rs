@@ -158,6 +158,9 @@ fn shell_appeared_falls_back_to_bar() {
 #[test]
 fn reserved_non_bar_surface_is_not_the_bar() {
     let mut app = App::new(Config::default());
+    // A menu surface maps only while the menu is open; the point here is that
+    // its appearance must not be mistaken for the bar.
+    app.menu.open = true;
     let id = app.registry.reserve(Role::Menu);
     let _ = app.update(Message::ShellAppeared(shell(id)));
     assert_eq!(app.registry.get(Role::Menu), Some(id));
@@ -343,4 +346,109 @@ fn switching_tab_while_open_keeps_one_reservation() {
     assert_eq!(app.panel.tab, crate::tabs::Tab::System);
     assert!(app.registry.has_pending(Role::Panel));
     assert!(app.registry.has_pending(Role::Scrim));
+}
+
+#[test]
+fn opening_the_power_menu_reserves_menu_and_scrim() {
+    let mut app = App::new(Config::default());
+    let _ = app.update(Message::OpenPowerMenu);
+    assert!(app.menu.open);
+    assert_eq!(app.menu.kind, crate::surfaces::menu::MenuKind::Power);
+    assert!(app.registry.has_pending(Role::Menu));
+    assert!(app.registry.has_pending(Role::Scrim));
+    assert!(!app.panel.open);
+}
+
+#[test]
+fn escape_closes_the_menu_and_the_scrim() {
+    let mut app = App::new(Config::default());
+    let _ = app.update(Message::OpenPowerMenu);
+    let menu = app.registry.pending(Role::Menu).expect("menu reserved");
+    let scrim = app.registry.pending(Role::Scrim).expect("scrim reserved");
+    let _ = app.update(Message::Escape);
+    assert!(!app.menu.open);
+    assert_eq!(app.registry.role(menu), None);
+    assert_eq!(app.registry.role(scrim), None);
+}
+
+#[test]
+fn opening_the_panel_closes_the_menu() {
+    let mut app = App::new(Config::default());
+    let _ = app.update(Message::OpenPowerMenu);
+    let menu = app.registry.pending(Role::Menu).expect("menu reserved");
+    let _ = app.update(Message::IslandToggle);
+    assert!(app.panel.open);
+    assert!(!app.menu.open);
+    assert_eq!(app.registry.role(menu), None);
+    assert!(app.registry.has_pending(Role::Panel));
+}
+
+#[test]
+fn power_action_arms_then_the_label_asks_for_confirmation() {
+    let mut app = App::new(Config::default());
+    let _ = app.update(Message::OpenPowerMenu);
+    let _ = app.update(Message::PowerAction(crate::services::power::Action::Reboot));
+    assert!(app.pending_confirm.is_some());
+    assert!(
+        app.menu
+            .entries
+            .iter()
+            .any(|entry| entry.label == "Reboot?")
+    );
+}
+
+#[test]
+fn a_foreground_message_clears_the_armed_confirmation() {
+    let mut app = App::new(Config::default());
+    let _ = app.update(Message::OpenPowerMenu);
+    let _ = app.update(Message::PowerAction(crate::services::power::Action::Reboot));
+    assert!(app.pending_confirm.is_some());
+
+    let _ = app.update(Message::MuteToggle);
+    assert!(app.pending_confirm.is_none());
+}
+
+#[test]
+fn tick_keeps_the_armed_confirmation() {
+    let mut app = App::new(Config::default());
+    let _ = app.update(Message::OpenPowerMenu);
+    let _ = app.update(Message::PowerAction(crate::services::power::Action::Reboot));
+    let _ = app.update(Message::Tick);
+    assert!(app.pending_confirm.is_some());
+}
+
+#[test]
+fn volume_step_is_debounced_and_clamped() {
+    let mut app = App::new(Config::default());
+    app.volume = Some(98);
+    app.audio = ServiceState::Ready(crate::services::audio::AudioState {
+        volume: 98,
+        muted: false,
+        mic_volume: 0,
+        mic_muted: false,
+    });
+
+    let _ = app.update(Message::VolumeStep(1));
+    assert_eq!(app.volume, Some(100));
+
+    // A second notch inside the 40 ms window is dropped.
+    let _ = app.update(Message::VolumeStep(-1));
+    assert_eq!(app.volume, Some(100));
+}
+
+#[test]
+fn mute_toggles_the_audio_state_without_spawning() {
+    let mut app = App::new(Config::default());
+    app.audio = ServiceState::Ready(crate::services::audio::AudioState {
+        volume: 50,
+        muted: false,
+        mic_volume: 10,
+        mic_muted: false,
+    });
+    let _ = app.update(Message::MuteToggle);
+    let ServiceState::Ready(audio) = app.audio else {
+        panic!("audio stays ready");
+    };
+    assert!(audio.muted);
+    assert_eq!(audio.volume, 50);
 }

@@ -5,6 +5,8 @@ use iced::{Alignment, Background, Border, Element, Length};
 
 use crate::app::{App, Message};
 use crate::model::island::{IslandModel, weather_text};
+use crate::services::ServiceState;
+use crate::surfaces::menu::{MenuEntry, MenuKind, MenuState};
 use crate::theme::Theme;
 use crate::widgets::icon::{self, VOLUME};
 
@@ -84,7 +86,24 @@ pub fn collapsed<'a>(model: &IslandModel, theme: &'a Theme) -> Element<'a, Messa
             }),
     )
     .on_press(Message::IslandToggle)
+    .on_right_press(Message::OpenIslandMenu)
     .into()
+}
+
+/// Right-click quick menu: Mute only until MPRIS lands in Task 15.
+pub fn quick_menu(app: &App) -> MenuState {
+    let muted = matches!(&app.audio, ServiceState::Ready(audio) if audio.muted);
+
+    MenuState {
+        open: true,
+        kind: MenuKind::Island,
+        header: None,
+        entries: vec![MenuEntry::row(
+            if muted { "Unmute" } else { "Mute" },
+            Some(Message::MuteToggle),
+        )],
+        slider: None,
+    }
 }
 
 #[cfg(test)]
@@ -159,5 +178,26 @@ mod tests {
         assert_eq!(app.island.target, 640.0);
         let _ = app.update(Message::IslandToggle);
         assert_eq!(app.island.target, 320.0);
+    }
+
+    #[test]
+    fn quick_menu_offers_mute_only() {
+        fn audio(muted: bool) -> ServiceState<crate::services::audio::AudioState> {
+            ServiceState::Ready(crate::services::audio::AudioState {
+                volume: 50,
+                muted,
+                mic_volume: 50,
+                mic_muted: false,
+            })
+        }
+
+        let mut app = App::new(Config::default());
+        app.audio = audio(false);
+        let menu = quick_menu(&app);
+        assert_eq!(menu.entries.len(), 1);
+        assert_eq!(menu.entries[0].label, "Mute");
+
+        app.audio = audio(true);
+        assert_eq!(quick_menu(&app).entries[0].label, "Unmute");
     }
 }
