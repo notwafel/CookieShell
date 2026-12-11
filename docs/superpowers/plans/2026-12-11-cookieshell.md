@@ -380,8 +380,8 @@ fn socket_path_needs_wayland_display() {
 ### Task 4: Desktop model (assignment, active, targets)
 
 **Files:**
-- Create: `src/model/{mod,desktops}.rs`
-- Test: inline in `model/desktops.rs`
+- Create: `src/model/{mod.rs,desktops/{mod,tests}.rs}`
+- Test: inline in `model/desktops/tests.rs`
 
 **Interfaces:**
 - Produces:
@@ -410,7 +410,7 @@ fn window_belongs_to_nearest_desktop() {
 fn active_desktop_has_hysteresis_beyond_radius() {
     let set = set_with_radius(&[(0.0,0.0), (2000.0,0.0)], 900.0);
     let far = snap([1000.0,0.0], vec![]);
-    assert_eq!(set.views(&far, Some(0)).active, Some(0)); // nearest is 1000 > 900 -> keep
+    assert_eq!(set.views(&far, Some(1)).active, Some(1)); // nearest is 1000 > 900 -> keep prev 1
     let near = snap([1200.0,0.0], vec![]);
     assert_eq!(set.views(&near, Some(0)).active, Some(1)); // nearest is 800 <= 900 -> switch
 }
