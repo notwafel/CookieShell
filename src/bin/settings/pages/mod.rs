@@ -11,6 +11,7 @@ pub mod components;
 pub mod cursors;
 pub mod desktop;
 pub mod fonts;
+pub mod infinity;
 pub mod shapes;
 pub mod terminal;
 pub mod themes;

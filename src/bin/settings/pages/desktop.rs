@@ -6,6 +6,7 @@ use iced::{Element, Length};
 use crate::app::Settings;
 use crate::design;
 use crate::message::Message;
+use crate::pages::infinity;
 use crate::pages::terminal;
 
 /// Tabs across the top of Desktop; S8 fills Infinity Desktop.
@@ -43,14 +44,7 @@ pub fn view<'a>(state: &'a Settings) -> Element<'a, Message> {
     }
     let body: Element<'a, Message> = match state.desktop_tab {
         DesktopTab::Terminal => terminal::view(state),
-        DesktopTab::InfinityDesktop => container(design::page_title(
-            DesktopTab::InfinityDesktop.title(),
-            theme,
-        ))
-        .width(Length::Fill)
-        .height(Length::Fill)
-        .padding([0, 8])
-        .into(),
+        DesktopTab::InfinityDesktop => infinity::view(state),
     };
     container(column![tabs, body].spacing(18))
         .width(Length::Fill)

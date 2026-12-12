@@ -4,6 +4,7 @@ mod appearance;
 mod components;
 mod cursors;
 mod fonts;
+mod infinity;
 mod messages;
 mod overlays;
 mod profile;
@@ -24,6 +25,7 @@ use cookieshell::services::hostinfo::{self, HostInfo};
 use cookieshell::theme::{Palette, Theme};
 
 use crate::design;
+use crate::desktops::{FieldError, Row};
 use crate::font_picker::FontPickerState;
 use crate::home;
 use crate::message::Message;
@@ -68,6 +70,10 @@ pub struct Settings {
     pub cursors_error: Option<String>,
     /// Why the last Fastfetch or shell-init write failed.
     pub terminal_error: Option<String>,
+    /// Desktop rows as typed; committed to the config only when they validate.
+    pub desktop_rows: Vec<Row>,
+    /// Last validation problems, shown inline on the Infinity Desktop page.
+    pub desktop_errors: Vec<FieldError>,
 }
 
 impl Settings {
@@ -81,6 +87,10 @@ impl Settings {
             .filter(|user| !user.is_empty())
             .unwrap_or_else(|| "user".to_owned());
         let avatar = read_face(&home);
+        let desktop_rows = crate::desktops::rows(&config.desktops.items);
+        let desktop_errors = crate::desktops::commit(&desktop_rows)
+            .err()
+            .unwrap_or_default();
         Self {
             fonts: FontsState::fallback(&theme.fonts),
             config,
@@ -103,6 +113,8 @@ impl Settings {
             cursor_themes: Vec::new(),
             cursors_error: None,
             terminal_error: None,
+            desktop_rows,
+            desktop_errors,
         }
     }
 

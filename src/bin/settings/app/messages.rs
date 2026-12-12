@@ -152,6 +152,42 @@ impl Settings {
                 self.reset_terminal();
                 Task::none()
             }
+            Message::InfinityMode(mode) => {
+                self.select_infinity_mode(mode);
+                Task::none()
+            }
+            Message::InfinitySnap(value) => {
+                self.set_snap_back(value);
+                Task::none()
+            }
+            Message::InfinityIdle(value) => {
+                self.set_idle_ms(value);
+                Task::none()
+            }
+            Message::InfinityRadius(value) => {
+                self.set_active_radius(value);
+                Task::none()
+            }
+            Message::DesktopAdd => {
+                self.add_desktop();
+                Task::none()
+            }
+            Message::DesktopRemove(index) => {
+                self.remove_desktop(index);
+                Task::none()
+            }
+            Message::DesktopRename(index, name) => {
+                self.rename_desktop(index, name);
+                Task::none()
+            }
+            Message::DesktopField(index, field, value) => {
+                self.set_desktop_field(index, field, value);
+                Task::none()
+            }
+            Message::ResetDesktops => {
+                self.reset_desktops();
+                Task::none()
+            }
             other => self.update_fonts(other),
         }
     }

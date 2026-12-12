@@ -8,6 +8,7 @@ use iced_exwlshell::to_exwlshell_message;
 
 use cookieshell::theme::FontKind;
 
+use crate::desktops::Field;
 use crate::pages::Page;
 use crate::pages::appearance::AppearanceTab;
 use crate::pages::desktop::DesktopTab;
@@ -114,6 +115,24 @@ pub enum Message {
     /// Choose the shell: `fish`, `zsh` or `bash`.
     ShellSelected(String),
     ResetTerminal,
+    /// Choose the canvas mode: `canvas` or `fixed`.
+    InfinityMode(String),
+    /// Flip the snap-back switch.
+    InfinitySnap(bool),
+    /// Idle threshold in ms; saved as it changes.
+    InfinityIdle(f32),
+    /// Active radius in canvas units; saved as it changes.
+    InfinityRadius(f32),
+    /// Append a desktop; refused at the maximum.
+    DesktopAdd,
+    /// Remove one desktop; the last one is kept.
+    DesktopRemove(usize),
+    /// Edit a desktop name as it is typed.
+    DesktopRename(usize, String),
+    /// Edit one desktop field as it is typed.
+    DesktopField(usize, Field, String),
+    /// Restore one `main` desktop at 0,0 zoom 1.
+    ResetDesktops,
 }
 
 /// Open the app window; the caller stores the id for `Escape`.
