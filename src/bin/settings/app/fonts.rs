@@ -61,6 +61,13 @@ fn current_families(fonts: &ThemeFonts) -> Vec<String> {
         .collect()
 }
 
+/// Whether `[bar].font` is a legacy override worth clearing; the default
+/// `"Inter"` already matches `appearance.fonts.text`.
+fn legacy_bar_font(font: &str) -> bool {
+    let font = font.trim();
+    !font.is_empty() && font != ConfigFonts::default().text
+}
+
 impl Settings {
     /// Font messages; every other message is ignored.
     pub(crate) fn update_fonts(&mut self, message: Message) -> Task<Message> {
@@ -167,10 +174,12 @@ impl Settings {
 
     fn reset_fonts(&mut self) {
         let defaults = ConfigFonts::default();
-        if self.config.appearance.fonts == defaults {
+        let had_bar_font = legacy_bar_font(&self.config.bar.font);
+        if self.config.appearance.fonts == defaults && !had_bar_font {
             return;
         }
         self.config.appearance.fonts = defaults;
+        self.config.bar.font.clear();
         self.mark_dirty();
     }
 
@@ -178,7 +187,13 @@ impl Settings {
         let Some(picker) = self.font_picker.take() else {
             return;
         };
-        {
+        // `[bar].font` is the legacy Text family; picking a Text face makes the
+        // appearance value authoritative.
+        let cleared = picker.kind == FontKind::Text && legacy_bar_font(&self.config.bar.font);
+        if cleared {
+            self.config.bar.font.clear();
+        }
+        let changed = {
             let fonts = &mut self.config.appearance.fonts;
             let slot = match picker.kind {
                 FontKind::Title => &mut fonts.titles,
@@ -189,10 +204,14 @@ impl Settings {
                 FontKind::Icon => &mut fonts.icons,
             };
             if *slot == family {
-                return;
+                false
+            } else {
+                *slot = family;
+                true
             }
-            *slot = family;
+        };
+        if changed || cleared {
+            self.mark_dirty();
         }
-        self.mark_dirty();
     }
 }

@@ -72,6 +72,17 @@ const MAIN: &[&str] = &[
 ];
 const LITTLE: &[&str] = &["title", "separator", "os", "shell", "cpu", "memory"];
 
+fn escape_json(value: &str) -> String {
+    let mut escaped = String::with_capacity(value.len());
+    for ch in value.chars() {
+        if matches!(ch, '"' | '\\') {
+            escaped.push('\\');
+        }
+        escaped.push(ch);
+    }
+    escaped
+}
+
 /// The JSONC written to the Fastfetch config.
 ///
 /// `logo_source` is the absolute path of the mascot, so an `$XDG_CONFIG_HOME`
@@ -90,7 +101,10 @@ pub fn config_json(cfg: &Fastfetch, theme: &Theme, logo_source: &str) -> String 
         "none" => out.push_str("    \"type\": \"none\"\n"),
         _ => {
             out.push_str("    \"type\": \"file\",\n");
-            out.push_str(&format!("    \"source\": \"{logo_source}\",\n"));
+            out.push_str(&format!(
+                "    \"source\": \"{}\",\n",
+                escape_json(logo_source)
+            ));
             if cfg.theme_colors {
                 let accent = hex(theme.palette.accent);
                 out.push_str(&format!("    \"color\": {{ \"1\": \"{accent}\" }},\n"));

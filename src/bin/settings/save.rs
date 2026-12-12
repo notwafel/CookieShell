@@ -1,10 +1,11 @@
-//! Debounced atomic config saves with one backup per session.
+//! Debounced atomic config saves with a first-write backup.
 
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use cookieshell::config::Config;
+use cookieshell::util::env_file;
 
 /// Debounce window after the last edit.
 pub const SAVE_DELAY: Duration = Duration::from_millis(400);
@@ -16,7 +17,7 @@ pub const SAVE_TICK: Duration = Duration::from_millis(150);
 pub struct SaveState {
     pub dirty: bool,
     pub last_edit: Instant,
-    /// One `<config>.bak` per process, made before the first write.
+    /// At most one backup attempt per process; an existing `.bak` is kept.
     pub backed_up: bool,
 }
 
@@ -40,11 +41,14 @@ pub fn should_flush_on_close(state: &SaveState) -> bool {
     state.dirty
 }
 
-/// Validate, serialize, write `<config>.tmp`, rename over the config.
+/// Validate, serialize and write the config through the shared atomic writer.
 ///
-/// The first save of a session copies the existing file to `<config>.bak`
-/// first; a failed save keeps `dirty` set. Returns the normalized config that
-/// was written, so the caller's state matches the file.
+/// The writer resolves a symlinked config and replaces its target, preserves
+/// the existing mode and errors on a dangling link instead of replacing it.
+/// The first save of a session creates `<config>.bak` only when no backup
+/// exists yet, so the hand-written original is never overwritten; a failed
+/// save keeps `dirty` set. Returns the normalized config that was written, so
+/// the caller's state matches the file.
 pub fn save(config: &Config, path: &Path, state: &mut SaveState) -> Result<Config, String> {
     let normalized = config.normalized();
     let text = toml::to_string_pretty(&normalized)
@@ -52,26 +56,15 @@ pub fn save(config: &Config, path: &Path, state: &mut SaveState) -> Result<Confi
 
     if !state.backed_up && path.exists() {
         let backup = sibling(path, ".bak");
-        fs::copy(path, &backup)
-            .map_err(|error| format!("cannot back up {}: {error}", path.display()))?;
+        if !backup.exists() {
+            fs::copy(path, &backup)
+                .map_err(|error| format!("cannot back up {}: {error}", path.display()))?;
+        }
         state.backed_up = true;
     }
 
-    if let Some(parent) = path
-        .parent()
-        .filter(|parent| !parent.as_os_str().is_empty())
-    {
-        fs::create_dir_all(parent)
-            .map_err(|error| format!("cannot create {}: {error}", parent.display()))?;
-    }
-
-    let temporary = sibling(path, ".tmp");
-    fs::write(&temporary, text)
-        .map_err(|error| format!("cannot write {}: {error}", temporary.display()))?;
-    fs::rename(&temporary, path).map_err(|error| {
-        let _ = fs::remove_file(&temporary);
-        format!("cannot replace {}: {error}", path.display())
-    })?;
+    env_file::write(path, &text)
+        .map_err(|error| format!("cannot write {}: {error}", path.display()))?;
     state.dirty = false;
     Ok(normalized)
 }
@@ -163,5 +156,69 @@ mod tests {
         save(&config, &path, &mut state).unwrap();
         let text = std::fs::read_to_string(&path).unwrap();
         assert!(text.contains("size_percent = 140"));
+    }
+
+    #[test]
+    fn an_existing_backup_is_never_replaced() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("config.toml");
+        std::fs::write(&path, "[bar]\nheight = 40\n").unwrap();
+        let backup = sibling(&path, ".bak");
+        std::fs::write(&backup, "hand-written original\n").unwrap();
+
+        let mut state = SaveState::default();
+        save(&Config::default(), &path, &mut state).unwrap();
+        assert_eq!(
+            std::fs::read_to_string(&backup).unwrap(),
+            "hand-written original\n"
+        );
+        assert!(state.backed_up);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn save_keeps_a_symlink_and_updates_its_target() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let dir = tempfile::tempdir().unwrap();
+        let real = dir.path().join("dotfiles/config.toml");
+        std::fs::create_dir_all(real.parent().unwrap()).unwrap();
+        std::fs::write(&real, "[bar]\nheight = 40\n").unwrap();
+        std::fs::set_permissions(&real, std::fs::Permissions::from_mode(0o600)).unwrap();
+        let link = dir.path().join("config.toml");
+        std::os::unix::fs::symlink(&real, &link).unwrap();
+
+        let mut state = SaveState::default();
+        save(&Config::default(), &link, &mut state).unwrap();
+        assert!(
+            std::fs::symlink_metadata(&link)
+                .unwrap()
+                .file_type()
+                .is_symlink()
+        );
+        assert!(
+            std::fs::read_to_string(&real)
+                .unwrap()
+                .contains("height = 36")
+        );
+        let mode = std::fs::metadata(&real).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode, 0o600);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_dangling_symlink_is_an_error_not_a_replacement() {
+        let dir = tempfile::tempdir().unwrap();
+        let link = dir.path().join("config.toml");
+        std::os::unix::fs::symlink(dir.path().join("missing.toml"), &link).unwrap();
+
+        let mut state = SaveState::default();
+        assert!(save(&Config::default(), &link, &mut state).is_err());
+        assert!(
+            std::fs::symlink_metadata(&link)
+                .unwrap()
+                .file_type()
+                .is_symlink()
+        );
     }
 }

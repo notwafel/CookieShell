@@ -15,7 +15,9 @@ impl Settings {
     pub(crate) fn window_closed(&mut self, id: Id) -> Task<Message> {
         if self.window == Some(id) || self.window.is_none() {
             // The window is already gone; save a pending edit, then exit.
-            let _ = self.flush();
+            if let Some(error) = self.flush() {
+                tracing::warn!("{error}");
+            }
             iced::exit()
         } else {
             Task::none()

@@ -228,6 +228,27 @@ fn emphasized_headings_make_titles_semibold() {
 }
 
 #[test]
+fn bar_radius_follows_appearance_unless_overridden() {
+    let mut config = Config::default();
+    config.appearance.windows.corner_radius = 24;
+    assert_eq!(Theme::from_config(&config).bar_radius(), 24.0);
+
+    config.bar.radius = 18;
+    assert_eq!(
+        Theme::from_config(&config).bar_radius(),
+        24.0,
+        "the documented default follows Appearance > Windows"
+    );
+
+    config.bar.radius = 12;
+    assert_eq!(
+        Theme::from_config(&config).bar_radius(),
+        12.0,
+        "an old custom value still wins"
+    );
+}
+
+#[test]
 fn window_style_values_are_clamped() {
     let mut config = Config::default();
     config.appearance.windows.border = 99;

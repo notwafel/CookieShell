@@ -197,14 +197,21 @@ if [ "$uninstall" -eq 1 ]; then
     remove_marked_block "$driftwm_config"
 
     if [ "$purge" -eq 1 ]; then
-        if [ -f "$config_file" ]; then
-            if [ "$dry_run" -eq 1 ]; then
-                say "would remove $config_file"
-            else
-                rm -f "$config_file"
-                say "removed $config_file"
+        for file in \
+            "$config_file" \
+            "$config_file.bak" \
+            "$config_file.tmp" \
+            "$config_dir/env" \
+            "$config_dir/logo.txt"; do
+            if [ -e "$file" ] || [ -L "$file" ]; then
+                if [ "$dry_run" -eq 1 ]; then
+                    say "would remove $file"
+                else
+                    rm -f "$file"
+                    say "removed $file"
+                fi
             fi
-        fi
+        done
         if [ -d "$config_dir" ]; then
             if [ "$dry_run" -eq 1 ]; then
                 say "would remove $config_dir if empty"
@@ -280,6 +287,7 @@ else
 # margin = 8
 # padding = 12
 # radius = 18
+#   Override; the default (18) follows Appearance > Windows corner radius.
 # font = "Inter"
 # font_size = 13.0
 # background = "#1c1c1ecc"

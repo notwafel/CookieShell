@@ -74,17 +74,17 @@ Kolumna „Przeładowanie”: `live` = działa bez restartu, `restart` = wartoś
 | `bar.height` | u32 | `36` | restart |
 | `bar.margin` | u32 | `8` | restart |
 | `bar.padding` | u32 | `12` | live |
-| `bar.radius` | u32 | `18` | live |
+| `bar.radius` | u32 (override; `18` follows Appearance > Windows) | `18` | live |
 | `bar.font` | string | `"Inter"` | restart |
 | `bar.font_size` | f32 | `13.0` | restart |
 | `bar.background` | string `#RRGGBBAA` | `"#1c1c1ecc"` | live |
 | `bar.foreground` | string `#RRGGBBAA` | `"#f5f5f7"` | live |
 | `bar.muted` | string `#RRGGBBAA` | `"#a1a1a6"` | live |
 | `bar.accent` | string `#RRGGBBAA` | `"#8ab4ff"` | live |
-| `bar.border` | string `#RRGGBBAA` | `"#ffffff1a"` | live |
+| `bar.border` | string `#RRGGBBAA` (color; width from Appearance > Windows) | `"#ffffff1a"` | live |
 | `island.width_collapsed` | u32 | `320` | restart |
 | `island.width_expanded` | u32 | `640` | restart |
-| `island.radius` | u32 | `22` | live |
+| `island.radius` | u32 | `22` | ignored (follows Appearance > Windows) |
 | `island.show_weather` | bool | `true` | live |
 | `island.show_volume` | bool | `true` | live |
 | `island.tabs` | tablica stringów | `["today", "system", "about", "music"]` | live |
@@ -203,7 +203,7 @@ Osobna aplikacja `cookieshell-settings` (druga binarka z tego repo) edytuje `con
 
 Jeśli sekcja `[keybindings]` już istnieje, dopisz tylko linię `"mod+s" = "spawn cookieshell-settings"`. Nazwy sekcji i klawiszy zależą od wersji driftwm — sprawdź je przed wklejeniem.
 
-Aplikacja zapisuje **ten sam** plik, który czyta shell: atomowo (temp + rename) po 400 ms od ostatniej zmiany, z jednym backupem `config.toml.bak` na sesję. Shell przeładowuje zmiany na żywo. Komentarze w `config.toml` **nie są zachowywane** przy zapisie z aplikacji — po pierwszym zapisie plik zawiera tylko znane klucze.
+Aplikacja zapisuje **ten sam** plik, który czyta shell: atomowo (temp + rename) po 400 ms od ostatniej zmiany. `config.toml.bak` powstaje przy pierwszym zapisie w sesji, tylko gdy jeszcze nie istnieje, i nigdy nie jest nadpisywany — ręcznie napisany oryginał zostaje. Shell przeładowuje zmiany na żywo. Komentarze w `config.toml` **nie są zachowywane** przy zapisie z aplikacji — po pierwszym zapisie plik zawiera tylko znane klucze.
 
 Strony:
 
@@ -213,8 +213,8 @@ Strony:
   - **Fonts** — rodziny z `fc-list` dla tytułów, tekstu, opisów, liczb, monospace i ikon; globalna skala 80–140%. `rounded_letters` działa na razie tylko w aplikacji ustawień.
   - **Shapes** — 36 kształtów awatara, ikony pogody i okładki muzyki oraz mnożnik promieni 0.5–2.0.
   - **Components** — ikony w przełącznikach, grubość slidera i falisty progress. `icons_in_switches` działa na razie tylko w aplikacji ustawień.
-  - **Cursors** — motyw z `~/.icons`, `~/.local/share/icons` i `/usr/share/icons` oraz rozmiar 16–48. Zapis trafia do `~/.config/cookieshell/env`; shell czyta go raz na start i przekazuje zmienne nowo uruchamianym procesom, więc zmiana wymaga restartu shella. `unset` tylko pomija zmienną — odziedziczona wartość zostaje. Pełne zastosowanie wymaga wylogowania i ponownego zalogowania.
-  - **Windows** — obramowanie, promień i cienie okien CookieShella oraz cienie jego powierzchni. Domyślnie panel, menu i karty mają promień 16 px i obramowanie 0 px z `[appearance.windows]`. `shell_bar` nie ma efektu (bar jest przy krawędzi ekranu), a `shell_notifications` — bo shell nie ma powierzchni powiadomień. Ramki innych aplikacji rysuje driftwm.
+  - **Cursors** — motyw z `~/.icons`, `~/.local/share/icons` i `/usr/share/icons` oraz rozmiar 16–48. Zapis trafia do `~/.config/cookieshell/env`; shell czyta go raz na start i przekazuje zmienne tylko procesom, które sam uruchamia. Żaden blok rc nie źródłuje tego pliku, więc zmiana działa na nowe aplikacje uruchamiane przez shell; kursor kompozytora wymaga ponownego zalogowania tylko wtedy, gdy te zmienne eksportujesz też w swojej sesji. `unset` tylko pomija zmienną — odziedziczona wartość zostaje.
+  - **Windows** — obramowanie, promień i cienie okien CookieShella oraz cienie jego powierzchni. Domyślnie panel, menu, karty i zwinięta wyspa mają promień 16 px i obramowanie 0 px z `[appearance.windows]`; `bar.radius` działa jako nadpisanie, a `island.radius` jest ignorowany. `shell_bar` nie ma efektu (bar jest przy krawędzi ekranu), a `shell_notifications` — bo shell nie ma powierzchni powiadomień. Ramki innych aplikacji rysuje driftwm.
 - **Desktop**:
   - **Terminal** — powłoka (fish/zsh/bash), podgląd z prawdziwego `hostinfo` i preset Fastfetch (logo, zakres info, etykiety, kolory motywu). Generuje `~/.config/fastfetch/config.jsonc` i dokleja oznaczony blok do rc wybranej powłoki.
   - **Infinity Desktop** — tryb canvas/fixed, snap back, promień aktywności, idle i lista desktopów.

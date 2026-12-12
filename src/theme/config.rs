@@ -154,6 +154,18 @@ impl Theme {
     pub fn card_radius(&self, base: f32) -> f32 {
         (base * self.corners).clamp(6.0, 48.0)
     }
+
+    /// Bar and pill corner radius. `[bar].radius` overrides the appearance
+    /// radius only when it differs from the documented default (18), so old
+    /// custom values keep working while the default follows Appearance >
+    /// Windows.
+    pub fn bar_radius(&self) -> f32 {
+        if self.metrics.bar_radius != Bar::default().radius as f32 {
+            self.metrics.bar_radius
+        } else {
+            self.window_style.corner_radius
+        }
+    }
 }
 
 /// A named palette that overrides `[bar]`; `gray`, `dynamic` and unknown names

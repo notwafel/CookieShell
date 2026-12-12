@@ -154,6 +154,15 @@ pub fn apply_picture(source: &Path, home: &Path) -> Result<(), String> {
     let source = source
         .canonicalize()
         .map_err(|error| format!("Nie można odczytać {}: {error}", source.display()))?;
+    let size = std::fs::metadata(&source)
+        .map_err(|error| format!("Nie można odczytać {}: {error}", source.display()))?
+        .len();
+    if size == 0 || size > MAX_FACE_BYTES {
+        return Err(format!(
+            "Zdjęcie musi mieć od 1 bajta do 8 MiB: {}",
+            source.display()
+        ));
+    }
     for target in [face_path(home), home.join(".face.icon")] {
         if same_file(&source, &target) {
             continue;

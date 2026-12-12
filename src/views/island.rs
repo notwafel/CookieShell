@@ -46,7 +46,8 @@ pub fn collapsed<'a>(model: &IslandModel, theme: &'a Theme) -> Element<'a, Messa
     let muted = theme.palette.muted;
     let bg = theme.palette.bg;
     let border = theme.palette.border;
-    let radius = theme.metrics.island_radius;
+    let radius = theme.window_style.corner_radius;
+    let border_width = theme.window_style.border;
     let height = theme.metrics.bar_height;
     let padding = (theme.metrics.bar_padding / 2.0) as u16;
     let spacing = f32::from(padding);
@@ -94,7 +95,7 @@ pub fn collapsed<'a>(model: &IslandModel, theme: &'a Theme) -> Element<'a, Messa
                 background: Some(Background::Color(bg)),
                 border: Border {
                     color: border,
-                    width: 1.0,
+                    width: border_width,
                     radius: radius.into(),
                 },
                 ..container::Style::default()

@@ -17,7 +17,7 @@ pub fn pill<'a, M: Clone + 'a>(
     let surface = theme.palette.bg;
     let foreground = theme.palette.fg;
     let border = theme.palette.border;
-    let radius = theme.window_style.corner_radius;
+    let radius = theme.bar_radius();
 
     iced::widget::button(content)
         .padding([4, 10])

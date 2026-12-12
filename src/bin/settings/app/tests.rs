@@ -232,6 +232,33 @@ fn rounded_note_waits_for_the_load_and_a_rounded_face() {
 }
 
 #[test]
+fn resetting_fonts_clears_the_legacy_bar_font() {
+    let mut config = Config::default();
+    config.bar.font = "Fira Sans".to_owned();
+    let mut settings = Settings::new(config);
+    assert_eq!(settings.theme.fonts.text, "Fira Sans");
+
+    let _ = settings.update(Message::ResetFonts);
+    assert!(settings.config.bar.font.is_empty());
+    assert_eq!(settings.theme.fonts.text, "Inter");
+    assert!(settings.save.dirty);
+}
+
+#[test]
+fn picking_a_text_family_clears_the_legacy_bar_font() {
+    let mut config = Config::default();
+    config.bar.font = "Fira Sans".to_owned();
+    let mut settings = Settings::new(config);
+
+    let _ = settings.update(Message::OpenFontPicker(FontKind::Text));
+    let _ = settings.update(Message::FontPicked("Inter".to_owned()));
+    assert!(settings.config.bar.font.is_empty());
+    assert_eq!(settings.config.appearance.fonts.text, "Inter");
+    assert_eq!(settings.theme.fonts.text, "Inter");
+    assert!(settings.save.dirty);
+}
+
+#[test]
 fn resetting_fonts_restores_the_defaults() {
     let mut settings = settings(palette::DEFAULT_NAME);
     let _ = settings.update(Message::FontsSizeChanged(140.0));

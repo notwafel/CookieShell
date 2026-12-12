@@ -11,7 +11,7 @@ pub fn view(app: &App) -> Element<'_, Message> {
     let bg = theme.palette.bg;
     let border = theme.palette.border;
     let window = &theme.window_style;
-    let radius = window.corner_radius;
+    let radius = theme.bar_radius();
     let border_width = window.border;
     let padding = theme.metrics.bar_padding as u16;
     let island = views::island::model(app);

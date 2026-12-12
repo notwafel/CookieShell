@@ -99,6 +99,18 @@ fn picking_the_face_itself_keeps_its_bytes() {
 }
 
 #[test]
+fn an_oversized_picked_picture_is_rejected_before_overwriting() {
+    let dir = tempfile::tempdir().unwrap();
+    let face = face_path(dir.path());
+    std::fs::write(&face, PNG).unwrap();
+    let source = dir.path().join("huge.png");
+    std::fs::write(&source, vec![0u8; (MAX_FACE_BYTES + 1) as usize]).unwrap();
+
+    assert!(apply_picture(&source, dir.path()).is_err());
+    assert_eq!(std::fs::read(&face).unwrap(), PNG, "the old face survives");
+}
+
+#[test]
 fn a_missing_picture_is_an_error() {
     let dir = tempfile::tempdir().unwrap();
     assert!(apply_picture(Path::new("/nonexistent/picture.png"), dir.path()).is_err());

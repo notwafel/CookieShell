@@ -148,6 +148,13 @@ fn logo_mapping_covers_cookie_distro_and_none() {
 }
 
 #[test]
+fn logo_source_escapes_quotes_and_backslashes() {
+    let source = "~/.config/a\"b\\c/logo.txt";
+    let value = parse_json(&config_json(&Fastfetch::default(), &theme(), source));
+    assert_eq!(value["logo"]["source"], source);
+}
+
+#[test]
 fn every_emitted_logo_type_is_accepted_by_fastfetch() {
     for name in ["cookie", "distro", "none", "unknown"] {
         let value = parse_json(&config_json(&logo(name), &theme(), SOURCE));
