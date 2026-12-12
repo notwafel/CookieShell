@@ -54,7 +54,7 @@ impl Settings {
             .unwrap_or_default();
         if typed.is_empty() {
             if let Some(profile) = &mut self.profile {
-                profile.error = Some("Podaj ścieżkę do zdjęcia.".to_owned());
+                profile.error = Some("Enter a photo path.".to_owned());
             }
             return Task::none();
         }

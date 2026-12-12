@@ -55,7 +55,7 @@ impl Settings {
                 self.config = normalized;
                 None
             }
-            Err(error) => Some(format!("Nie zapisano configu: {error}")),
+            Err(error) => Some(format!("Could not save the config: {error}")),
         }
     }
 
@@ -80,7 +80,7 @@ impl Settings {
                 self.footer = None;
             }
             Err(error) => {
-                self.footer = Some(format!("Nie zapisano configu: {error}"));
+                self.footer = Some(format!("Could not save the config: {error}"));
                 // Back off before retrying, so a broken path is not hammered.
                 self.save.last_edit = now;
             }

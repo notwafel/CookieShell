@@ -477,7 +477,7 @@ fn focused_title_is_reported() {
 // util/text.rs
 #[test]
 fn truncate_respects_char_boundaries() {
-    assert_eq!(truncate_at_chars("żółć żółć", 6), "żółć …");
+    assert_eq!(truncate_at_chars("naïve naïve", 6), "naïv …");
     assert_eq!(truncate_at_chars("short", 40), "short");
     assert_eq!(truncate_at_chars("", 5), "");
 }

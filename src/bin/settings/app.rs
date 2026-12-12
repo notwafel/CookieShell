@@ -190,8 +190,7 @@ impl Settings {
             return;
         }
         if let Err(error) = crate::fastfetch::write(&self.home, preset, &self.theme) {
-            self.terminal_error =
-                Some(format!("Nie można zapisać konfiguracji terminala: {error}"));
+            self.terminal_error = Some(format!("Cannot save the terminal configuration: {error}"));
         }
     }
 
@@ -222,7 +221,7 @@ fn sample_wallpaper(config: &Config, home: &Path) -> (Option<Palette>, Option<St
         Some(palette) => (Some(palette), None),
         None => (
             None,
-            Some(format!("Nie można odczytać tapety {}.", path.display())),
+            Some(format!("Cannot read the wallpaper {}.", path.display())),
         ),
     }
 }

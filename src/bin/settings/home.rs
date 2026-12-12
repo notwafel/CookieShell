@@ -15,9 +15,9 @@ use crate::pages::Page;
 /// Greeting for the local hour.
 pub fn greeting(hour: u32) -> &'static str {
     if (5..18).contains(&hour) {
-        "Dzień dobry"
+        "Good morning"
     } else {
-        "Dobry wieczór"
+        "Good evening"
     }
 }
 
@@ -27,7 +27,7 @@ pub fn view<'a>(state: &'a Settings) -> Element<'a, Message> {
     let greeting = format!("{}, {}", greeting(chrono::Local::now().hour()), state.user);
     let header = column![
         text(greeting).size(30.0).color(theme.palette.fg),
-        text("Ustawienia CookieShell")
+        text("CookieShell Settings")
             .size(13.0)
             .color(theme.palette.muted),
     ]
@@ -79,7 +79,7 @@ fn palette_card<'a>(state: &'a Settings) -> Element<'a, Message> {
     ]
     .spacing(6);
     let body = column![
-        label("Motyw", theme),
+        label("Theme", theme),
         text(palette_label(name)).size(22.0).color(theme.palette.fg),
         swatches,
     ]
@@ -92,8 +92,8 @@ fn shell_card<'a>(state: &'a Settings) -> Element<'a, Message> {
     let running = server::socket_path().is_some_and(|path| path.exists());
     let desktops = state.config.desktops.items.len().to_string();
     let body = column![
-        label("Powłoka", theme),
-        text(if running { "działa" } else { "nie działa" })
+        label("Shell", theme),
+        text(if running { "running" } else { "not running" })
             .size(22.0)
             .color(if running {
                 theme.palette.accent
@@ -109,10 +109,10 @@ fn shell_card<'a>(state: &'a Settings) -> Element<'a, Message> {
 
 fn shortcuts_card<'a>(theme: &'a Theme) -> Element<'a, Message> {
     let body = column![
-        label("Skróty", theme),
-        shortcut("SUPER+S", "Ustawienia", theme),
+        label("Shortcuts", theme),
+        shortcut("SUPER+S", "Settings", theme),
         shortcut("SUPER+1..4", "Desktopy", theme),
-        shortcut("SUPER+Tab", "Następny desktop", theme),
+        shortcut("SUPER+Tab", "Next desktop", theme),
     ]
     .spacing(8);
     design::card(body, theme)
@@ -120,8 +120,8 @@ fn shortcuts_card<'a>(theme: &'a Theme) -> Element<'a, Message> {
 
 fn tip_card<'a>(theme: &'a Theme) -> Element<'a, Message> {
     let body = column![
-        label("Wskazówka", theme),
-        text("Ustawienia zapisują ten sam config, który czyta shell; zmiany działają od razu.")
+        label("Tip", theme),
+        text("Settings write the same config the shell reads; changes apply immediately.")
             .size(13.0)
             .color(theme.palette.fg),
     ]
@@ -184,10 +184,10 @@ mod tests {
 
     #[test]
     fn greeting_follows_the_hour() {
-        assert_eq!(greeting(8), "Dzień dobry");
-        assert_eq!(greeting(17), "Dzień dobry");
-        assert_eq!(greeting(18), "Dobry wieczór");
-        assert_eq!(greeting(2), "Dobry wieczór");
+        assert_eq!(greeting(8), "Good morning");
+        assert_eq!(greeting(17), "Good morning");
+        assert_eq!(greeting(18), "Good evening");
+        assert_eq!(greeting(2), "Good evening");
     }
 
     #[test]

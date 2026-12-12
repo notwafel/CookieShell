@@ -1,24 +1,24 @@
 # CookieShell
 
-Bar i panel dla kompozytora [driftwm](https://github.com/driftwm/driftwm), napisany w Rust (iced + `iced_exwlshell`). Bez Quickshella i QML. Jedna warstwa `wlr-layer-shell` na bar, osobne powierzchnie na panel, menu i scrim, przezroczyste tło z blurem od kompozytora.
+A bar and panel for the [driftwm](https://github.com/driftwm/driftwm) compositor, written in Rust (iced + `iced_exwlshell`). No Quickshell, no QML. One `wlr-layer-shell` surface for the bar, separate surfaces for the panel, menu and scrim, with a transparent background blurred by the compositor.
 
-Kontrakt IPC driftwm: `main` z 2026-12-11. Brakujące pole w odpowiedzi `state` nigdy nie jest błędem parsowania.
+driftwm IPC contract: `main` as of 2026-12-11. A missing field in the `state` reply is never a parse error.
 
-## Instalacja
+## Installation
 
-### Zalecana: skrypt instalacyjny
+### Recommended: the install script
 
 ```sh
 ./scripts/install.sh
 ```
 
-Skrypt instaluje zależności budowania przez menedżer pakietów dystrybucji (`pacman`, `apt`, `dnf` albo `zypper`) i Rust przez `rustup`, gdy brakuje `cargo`; buduje obie binarki w trybie release; instaluje `cookieshell` i `cookieshell-settings` do `~/.local/bin`; tworzy domyślny config; a następnie dopisuje do configu driftwm oznaczony blok autostartu i skrót `SUPER+S`. Config driftwm jest najpierw kopiowany (`.bak-<data>`), a wynik walidowany jako TOML, gdy `python3` ma moduł `tomllib` (Python 3.11+); nieudana walidacja przywraca kopię.
+The script installs the build dependencies through the distribution package manager (`pacman`, `apt`, `dnf` or `zypper`) and Rust through `rustup` when `cargo` is missing; builds both binaries in release mode; installs `cookieshell` and `cookieshell-settings` into `~/.local/bin`; creates a default config; then adds a marked autostart block and the `SUPER+S` shortcut to the driftwm config. The driftwm config is backed up first (`.bak-<date>`) and the result is validated as TOML when `python3` has the `tomllib` module (Python 3.11+); a failed validation restores the backup.
 
-Opcje: `--no-deps` (nie instaluj pakietów ani Rusta), `--no-driftwm` (nie ruszaj configu driftwm), `--dry-run`, `--prefix <dir>`, `--no-build`, `--uninstall`, `--purge`. `--help` wypisuje wszystko. Testy instalatora: `./scripts/test-install.sh` (bez Waylanda i menedżera pakietów).
+Options: `--no-deps` (do not install packages or Rust), `--no-driftwm` (leave the driftwm config alone), `--dry-run`, `--prefix <dir>`, `--no-build`, `--uninstall`, `--purge`. `--help` prints everything. Installer tests: `./scripts/test-install.sh` (no Wayland or package manager needed).
 
-Jeśli Twoja wersja driftwm używa innych nazw kluczy niż `exec-once` i `[keybindings]`, usuń oznaczony blok cookieshell z configu i wpisz odpowiedniki samodzielnie (albo użyj `--no-driftwm`).
+If your driftwm version uses different key names than `exec-once` and `[keybindings]`, remove the marked cookieshell block from the config and add the equivalents yourself (or use `--no-driftwm`).
 
-### Ręcznie
+### Manual
 
 ```sh
 cargo build --release
@@ -26,11 +26,11 @@ install -Dm755 target/release/cookieshell ~/.local/bin/cookieshell
 install -Dm755 target/release/cookieshell-settings ~/.local/bin/cookieshell-settings
 ```
 
-Autostart i skrót dodaj do configu driftwm samodzielnie:
+Add the autostart and shortcut to the driftwm config yourself:
 
 ```toml
 # >>> cookieshell >>>
-exec-once = "/home/twoj-user/.local/bin/cookieshell"
+exec-once = "/home/your-user/.local/bin/cookieshell"
 # <<< cookieshell <<<
 
 # >>> cookieshell keybind >>>
@@ -39,50 +39,50 @@ exec-once = "/home/twoj-user/.local/bin/cookieshell"
 # <<< cookieshell keybind <<<
 ```
 
-Możesz też uruchomić shell z terminala w sesji Wayland:
+You can also start the shell from a terminal inside a Wayland session:
 
 ```sh
 cookieshell
 ```
 
-## Zależności
+## Dependencies
 
-CookieShell nie wymaga `playerctl` — MPRIS jest czytany bezpośrednio przez `zbus`. Zewnętrzne programy są opcjonalne: brak narzędzia oznacza tylko, że dany moduł zostanie ukryty (`doctor` pokaże `warn`).
+CookieShell does not need `playerctl` — MPRIS is read directly through `zbus`. External programs are optional: a missing tool only hides the matching module (`doctor` reports `warn`).
 
-Budowanie wymaga `cargo` (Rust 1.85+), `pkg-config`, nagłówków Wayland, xkbcommon i D-Bus oraz `fontconfig`. `install.sh` instaluje je przez menedżer pakietów dystrybucji; ręcznie to np. `base-devel pkgconf wayland libxkbcommon dbus fontconfig` (Arch), `build-essential pkg-config libwayland-dev libxkbcommon-dev libdbus-1-dev fontconfig` (Debian/Ubuntu).
+Building needs `cargo` (Rust 1.85+), `pkg-config`, Wayland, xkbcommon and D-Bus headers, and `fontconfig`. `install.sh` installs them through the distribution package manager; manually that is e.g. `base-devel pkgconf wayland libxkbcommon dbus fontconfig` (Arch), `build-essential pkg-config libwayland-dev libxkbcommon-dev libdbus-1-dev fontconfig` (Debian/Ubuntu).
 
-| Program | Pakiet (Arch) | Do czego |
+| Program | Package (Arch) | Used for |
 |---|---|---|
-| `wpctl` | `wireplumber` | głośność i mute (PipeWire) |
-| `checkupdates` | `pacman-contrib` | licznik aktualizacji w zakładce About |
-| `nm-connection-editor` | `network-manager-applet` | „Open network settings” z menu Wi-Fi |
-| `bluetoothctl` | `bluez-utils` | parowanie nowych urządzeń (przycisk w menu Bluetooth) |
-| `fc-list` | `fontconfig` | lista rodzin czcionek w ustawieniach |
-| `zenity` | `zenity` | wybór zdjęcia profilu |
+| `wpctl` | `wireplumber` | volume and mute (PipeWire) |
+| `checkupdates` | `pacman-contrib` | update count in the About tab |
+| `nm-connection-editor` | `network-manager-applet` | "Open network settings" from the Wi-Fi menu |
+| `bluetoothctl` | `bluez-utils` | pairing new devices (button in the Bluetooth menu) |
+| `fc-list` | `fontconfig` | font family list in the settings app |
+| `zenity` | `zenity` | profile photo picker |
 
-`install.sh` próbuje doinstalować także te opcjonalne pakiety (oprócz `checkupdates`, który jest tylko na Arch); brak pakietu w repo kończy się ostrzeżeniem, nie błędem.
+`install.sh` also tries to install those optional packages (except `checkupdates`, which is Arch-only); a package missing from the repositories ends with a warning, not an error.
 
-Do tego: driftwm z `wlr-layer-shell`, sesyjny D-Bus (MPRIS, NetworkManager, BlueZ, StatusNotifierWatcher) i `XDG_RUNTIME_DIR`.
+Also required: driftwm with `wlr-layer-shell`, a session D-Bus (MPRIS, NetworkManager, BlueZ, StatusNotifierWatcher) and `XDG_RUNTIME_DIR`.
 
-## Konfiguracja
+## Configuration
 
-Plik: `$XDG_CONFIG_HOME/cookieshell/config.toml`, a bez `XDG_CONFIG_HOME` — `$HOME/.config/cookieshell/config.toml`. Brak pliku oznacza wbudowane wartości domyślne. Każda sekcja jest opcjonalna; nieznany klucz to ostrzeżenie w logu, nie błąd.
+File: `$XDG_CONFIG_HOME/cookieshell/config.toml`, or `$HOME/.config/cookieshell/config.toml` without `XDG_CONFIG_HOME`. A missing file means the built-in defaults. Every section is optional; an unknown key is a log warning, not an error.
 
 ### Hot reload
 
-Plik jest obserwowany przez `notify` (katalog nadrzędny, bo edytory zapisują przez rename). Seria zdarzeń jest sklejana w 250 ms i kończy się jednym przeładowaniem. Błąd parsowania zostawia ostatni dobry config i loguje komunikat raz na unikalny tekst — shell nie gaśnie i nie czyści stanu.
+The file is watched by `notify` (the parent directory, because editors save through rename). A burst of events is coalesced over 250 ms and ends in a single reload. A parse error keeps the last good config and logs the message once per unique text — the shell neither exits nor clears state.
 
-Pola wymagające restartu powierzchni zachowują starą wartość; reszta configu i tak się aplikuje, a w logu pojawia się ostrzeżenie z nazwami zignorowanych pól. Po udanym przeładowaniu island przelicza szerokość i wszystkie widoczne powierzchnie są przerysowywane. Zmiana `modules.tray.mode` restartuje subskrypcję traya i zamyka otwarte menu traya.
+Fields that require a surface restart keep their old value; the rest of the config still applies, and the log names the ignored fields. After a successful reload the island recomputes its width and every visible surface is redrawn. Changing `modules.tray.mode` restarts the tray subscription and closes an open tray menu.
 
-Ręcznie: `cookieshell msg reload` (ta sama ścieżka, te same reguły).
+Manually: `cookieshell msg reload` (same path, same rules).
 
-### Tabela referencyjna
+### Reference table
 
-Kolumna „Przeładowanie”: `live` = działa bez restartu, `restart` = wartość zostaje stara do ponownego uruchomienia shella.
+The "Reload" column: `live` = applies without a restart, `restart` = the value stays old until the shell is restarted.
 
-| Klucz | Typ | Domyślnie | Przeładowanie |
+| Key | Type | Default | Reload |
 |---|---|---|---|
-| `bar.output` | string (`"auto"` lub nazwa outputu) | `"auto"` | restart |
+| `bar.output` | string (`"auto"` or an output name) | `"auto"` | restart |
 | `bar.hide_on_fullscreen` | bool | `true` | live |
 | `bar.height` | u32 | `36` | restart |
 | `bar.margin` | u32 | `8` | restart |
@@ -100,10 +100,10 @@ Kolumna „Przeładowanie”: `live` = działa bez restartu, `restart` = wartoś
 | `island.radius` | u32 | `22` | ignored (follows Appearance > Windows) |
 | `island.show_weather` | bool | `true` | live |
 | `island.show_volume` | bool | `true` | live |
-| `island.tabs` | tablica stringów | `["today", "system", "about", "music"]` | live |
-| `desktops.mode` | string (`"canvas"` lub `"fixed"`) | `"canvas"` | live |
+| `island.tabs` | array of strings | `["today", "system", "about", "music"]` | live |
+| `desktops.mode` | string (`"canvas"` or `"fixed"`) | `"canvas"` | live |
 | `desktops.active_radius` | f64 | `900.0` | live |
-| `desktops.snap_back` | bool (tylko `fixed`) | `false` | live |
+| `desktops.snap_back` | bool (`fixed` only) | `false` | live |
 | `desktops.idle_ms` | u64 | `800` | live |
 | `desktops.show` | string (`"dots"`, `"icons"`, `"count"`) | `"dots"` | live |
 | `desktops.max_title_chars` | usize | `40` | live |
@@ -112,19 +112,19 @@ Kolumna „Przeładowanie”: `live` = działa bez restartu, `restart` = wartoś
 | `desktops.items[].x` | f64 | `0.0` | live |
 | `desktops.items[].y` | f64 | `0.0` | live |
 | `desktops.items[].zoom` | f64 | `1.0` | live |
-| `modules.weather.provider` | string (tylko `"open-meteo"`) | `"open-meteo"` | live |
+| `modules.weather.provider` | string (`"open-meteo"` only) | `"open-meteo"` | live |
 | `modules.weather.latitude` | f64 | `51.2465` | live |
 | `modules.weather.longitude` | f64 | `22.5684` | live |
-| `modules.weather.units` | string (`"metric"` lub `"imperial"`) | `"metric"` | live |
+| `modules.weather.units` | string (`"metric"` or `"imperial"`) | `"metric"` | live |
 | `modules.music.lyrics` | bool | `true` | live |
-| `modules.music.lyrics_provider` | string (tylko `"lrclib"`) | `"lrclib"` | live |
+| `modules.music.lyrics_provider` | string (`"lrclib"` only) | `"lrclib"` | live |
 | `modules.music.lyrics_offset_ms` | i64 | `0` | live |
 | `modules.tray.mode` | string (`"auto"`, `"force"`, `"off"`) | `"auto"` | live |
 | `modules.tray.max_items` | usize | `8` | live |
-| `modules.audio.step` | u8 (procent na jedno kliknięcie kółka) | `5` | live |
-| `modules.power.confirm` | tablica stringów | `["reboot", "shutdown"]` | live |
-| `appearance.colors.palette` | string (nazwa palety lub `"dynamic"`) | `"gray"` | live |
-| `appearance.colors.wallpaper` | string (ścieżka do tapety, tylko `dynamic`) | `""` | live |
+| `modules.audio.step` | u8 (percent per wheel click) | `5` | live |
+| `modules.power.confirm` | array of strings | `["reboot", "shutdown"]` | live |
+| `appearance.colors.palette` | string (palette name or `"dynamic"`) | `"gray"` | live |
+| `appearance.colors.wallpaper` | string (wallpaper path, `dynamic` only) | `""` | live |
 | `appearance.fonts.size_percent` | u32 (80–140) | `100` | live |
 | `appearance.fonts.emphasized_headings` | bool | `false` | live |
 | `appearance.fonts.rounded_letters` | bool | `false` | live |
@@ -161,9 +161,9 @@ Kolumna „Przeładowanie”: `live` = działa bez restartu, `restart` = wartoś
 | `terminal.fastfetch.labels` | string (`"words"`, `"icons"`) | `"icons"` | live |
 | `terminal.fastfetch.theme_colors` | bool | `true` | live |
 
-Nieznana nazwa zakładki w `island.tabs` jest pomijana z ostrzeżeniem. `modules.tray.mode = "auto"` nie rysuje ikon, gdy watcher StatusNotifier należy do innego paska (np. waybara); `"force"` wymusza hostowanie mimo to.
+An unknown tab name in `island.tabs` is skipped with a warning. `modules.tray.mode = "auto"` does not draw icons when the StatusNotifier watcher belongs to another bar (e.g. waybar); `"force"` hosts them anyway.
 
-Przykład:
+Example:
 
 ```toml
 [bar]
@@ -191,51 +191,51 @@ zoom = 1.0
 
 ## Blur
 
-Shell zgłasza regiony blur przez `ext-background-effect-v1`; nie wymaga to zmian w configu driftwm. Jeśli kompozytor nie wystawia protokołu, działa fallback z window rule. Szczegóły, snippet i sposób weryfikacji: [`docs/driftwm-blur.md`](docs/driftwm-blur.md).
+The shell reports blur regions through `ext-background-effect-v1`; this needs no driftwm config changes. If the compositor does not expose the protocol, the window-rule fallback works. Details, snippet and verification: [`docs/driftwm-blur.md`](docs/driftwm-blur.md).
 
-## Sterowanie
+## Control
 
 ```sh
-cookieshell msg desktop next        # przełącz desktop (next, prev, nazwa, 1..N)
-cookieshell msg toggle-island       # otwórz/zamknij panel
-cookieshell msg toggle-island system  # otwórz konkretną zakładkę
-cookieshell msg reload              # przeładuj config
-cookieshell msg quit                # zamknij shell
+cookieshell msg desktop next        # switch desktop (next, prev, name, 1..N)
+cookieshell msg toggle-island       # open/close the panel
+cookieshell msg toggle-island system  # open a specific tab
+cookieshell msg reload              # reload the config
+cookieshell msg quit                # quit the shell
 ```
 
-Brak działającego shella kończy `msg` kodem 3.
+With no running shell, `msg` exits with code 3.
 
-## Ustawienia
+## Settings
 
-Osobna aplikacja `cookieshell-settings` (druga binarka z tego repo) edytuje `config.toml` w zwykłym oknie xdg. Shell jej nie uruchamia — `install.sh` dopisuje skrót do configu driftwm. Ręcznie to:
+The separate `cookieshell-settings` app (the second binary in this repo) edits `config.toml` in a normal xdg window. The shell does not launch it — `install.sh` adds the shortcut to the driftwm config. Manually:
 
 ```toml
 [keybindings]
 "mod+s" = "spawn cookieshell-settings"
 ```
 
-Jeśli sekcja `[keybindings]` już istnieje, dopisz tylko linię `"mod+s" = "spawn cookieshell-settings"`. Nazwy sekcji i klawiszy zależą od wersji driftwm — sprawdź je przed wklejeniem.
+If the `[keybindings]` section already exists, add only the `"mod+s" = "spawn cookieshell-settings"` line. Section and key names depend on the driftwm version — check them before pasting.
 
-Aplikacja zapisuje **ten sam** plik, który czyta shell: atomowo (temp + rename) po 400 ms od ostatniej zmiany. `config.toml.bak` powstaje przy pierwszym zapisie w sesji, tylko gdy jeszcze nie istnieje, i nigdy nie jest nadpisywany — ręcznie napisany oryginał zostaje. Shell przeładowuje zmiany na żywo. Komentarze w `config.toml` **nie są zachowywane** przy zapisie z aplikacji — po pierwszym zapisie plik zawiera tylko znane klucze.
+The app writes **the same** file the shell reads: atomically (temp + rename) 400 ms after the last change. `config.toml.bak` is created on the first save in a session, only when it does not exist yet, and is never overwritten — the hand-written original survives. The shell reloads changes live. Comments in `config.toml` are **not preserved** when the app saves — after the first save the file contains only known keys.
 
-Strony:
+Pages:
 
-- **Home** — motyw, stan shella (działa/nie działa, wersja, liczba desktopów), skróty i wskazówka.
+- **Home** — theme, shell state (running/not running, version, desktop count), shortcuts and a tip.
 - **Appearance**:
-  - **Themes** — 40 stałych palet oraz `dynamic`, czyli akcent liczony z tapety podanej w `[appearance.colors] wallpaper`.
-  - **Fonts** — rodziny z `fc-list` dla tytułów, tekstu, opisów, liczb, monospace i ikon; globalna skala 80–140%. `rounded_letters` działa na razie tylko w aplikacji ustawień.
-  - **Shapes** — 36 kształtów awatara, ikony pogody i okładki muzyki oraz mnożnik promieni 0.5–2.0.
-  - **Components** — ikony w przełącznikach, grubość slidera i falisty progress. `icons_in_switches` działa na razie tylko w aplikacji ustawień.
-  - **Cursors** — motyw z `~/.icons`, `~/.local/share/icons` i `/usr/share/icons` oraz rozmiar 16–48. Zapis trafia do `~/.config/cookieshell/env`; shell czyta go raz na start i przekazuje zmienne tylko procesom, które sam uruchamia. Żaden blok rc nie źródłuje tego pliku, więc zmiana działa na nowe aplikacje uruchamiane przez shell; kursor kompozytora wymaga ponownego zalogowania tylko wtedy, gdy te zmienne eksportujesz też w swojej sesji. `unset` tylko pomija zmienną — odziedziczona wartość zostaje.
-  - **Windows** — obramowanie, promień i cienie okien CookieShella oraz cienie jego powierzchni. Domyślnie panel, menu, karty i zwinięta wyspa mają promień 16 px i obramowanie 0 px z `[appearance.windows]`; `bar.radius` działa jako nadpisanie (zmienia tylko pigułki desktopów w barze, nie pigułki w panelu), a `island.radius` jest ignorowany. `shell_bar` nie ma efektu (bar jest przy krawędzi ekranu), a `shell_notifications` — bo shell nie ma powierzchni powiadomień. Ramki innych aplikacji rysuje driftwm.
+  - **Themes** — 40 fixed palettes plus `dynamic`, an accent computed from the wallpaper set in `[appearance.colors] wallpaper`.
+  - **Fonts** — `fc-list` families for titles, text, descriptions, numbers, monospace and icons; a global 80–140% scale. `rounded_letters` currently applies to the settings app only.
+  - **Shapes** — 36 shapes for the avatar, weather icon and music artwork, plus a 0.5–2.0 corner multiplier.
+  - **Components** — icons in switches, slider thickness and wavy progress. `icons_in_switches` currently applies to the settings app only.
+  - **Cursors** — a theme from `~/.icons`, `~/.local/share/icons` and `/usr/share/icons`, plus a 16–48 size. The value is written to `~/.config/cookieshell/env`; the shell reads it once at startup and passes the variables only to processes it spawns. No rc block sources that file, so the change affects new apps launched by the shell; the compositor cursor needs a relogin only if you also export those variables in your session. `unset` only skips a variable — an inherited value stays.
+  - **Windows** — border, radius and shadows of CookieShell windows plus shadows of its surfaces. By default the panel, menu, cards and collapsed island use a 16 px radius and a 0 px border from `[appearance.windows]`; `bar.radius` acts as an override (it changes only the desktop pills in the bar, not the panel pills), and `island.radius` is ignored. `shell_bar` has no effect (the bar sits on the screen edge), and `shell_notifications` has none either — the shell has no notification surface. Other apps' frames are drawn by driftwm.
 - **Desktop**:
-  - **Terminal** — powłoka (fish/zsh/bash), podgląd z prawdziwego `hostinfo` i preset Fastfetch (logo, zakres info, etykiety, kolory motywu). Generuje `~/.config/fastfetch/config.jsonc` i dokleja oznaczony blok do rc wybranej powłoki.
-  - **Infinity Desktop** — tryb canvas/fixed, snap back, promień aktywności, idle i lista desktopów.
-- **Wallpaper** — wkrótce (pozycja w szynie jest nieaktywna).
+  - **Terminal** — shell (fish/zsh/bash), a preview from real `hostinfo` and a Fastfetch preset (logo, info scope, labels, theme colors). Generates `~/.config/fastfetch/config.jsonc` and appends a marked block to the selected shell's rc.
+  - **Infinity Desktop** — canvas/fixed mode, snap back, active radius, idle and the desktop list.
+- **Wallpaper** — coming soon (the rail item is inactive).
 
-## Skróty klawiszowe
+## Keybindings
 
-Shell nie przejmuje globalnych skrótów. Przełączanie desktopów i panelu binduje się w driftwm:
+The shell does not grab global shortcuts. Switching desktops and toggling the panel are bound in driftwm:
 
 ```toml
 [keybindings]
@@ -245,43 +245,43 @@ Shell nie przejmuje globalnych skrótów. Przełączanie desktopów i panelu bin
 "mod+space" = "spawn cookieshell msg toggle-island"
 ```
 
-Nazwy sekcji i klawiszy zależą od wersji driftwm — sprawdź je w dokumentacji swojej wersji przed wklejeniem.
+Section and key names depend on the driftwm version — check your version's documentation before pasting.
 
-Uwaga: `mod+1..4` w driftwm domyślnie chodzą do bookmarków. CookieShell ich nie nadpisuje — jeśli chcesz nimi przełączać desktopy, zmień bindingi sam.
+Note: driftwm binds `mod+1..4` to bookmarks by default. CookieShell does not override them — change the bindings yourself if you want them to switch desktops.
 
-Ustawienia (`SUPER+S`) uruchamiają `cookieshell-settings`; szczegóły w sekcji [Ustawienia](#ustawienia).
+Settings (`SUPER+S`) launch `cookieshell-settings`; see [Settings](#settings).
 
-## Rozwiązywanie problemów
+## Troubleshooting
 
 ```sh
 cookieshell doctor
 ```
 
-Wypisuje listę kontrolną: katalog runtime, socket i odpowiedź `state` driftwm, config, regułę blur, obecność `wpctl` i `checkupdates`. `ok` / `warn` / `fail`; kod wyjścia 1 tylko przy `fail`.
+Prints a checklist: runtime directory, driftwm socket and `state` reply, config, blur rule, presence of `wpctl` and `checkupdates`. `ok` / `warn` / `fail`; exit code 1 only on `fail`.
 
 ```sh
 cookieshell doctor --perf
 ```
 
-Dodaje dwie linie pomiaru: `perf rss` z `VmRSS` w `/proc/self/status` oraz `perf cpu` — deltę czasu CPU w ciągu 5 s. Brak pola w `/proc` wypisuje `unavailable` i nie zmienia kodu wyjścia.
+Adds two measurement lines: `perf rss` from `VmRSS` in `/proc/self/status` and `perf cpu` — the CPU-time delta over 5 s. A missing `/proc` field prints `unavailable` and does not change the exit code.
 
-Typowe przypadki:
+Common cases:
 
-- **Bar się nie pojawia** — brak `wlr-layer-shell` w kompozytorze albo zły `bar.output`; sprawdź `doctor` i log shella.
-- **Tray pusty** — watcher StatusNotifier zajęty przez inny pasek; `doctor` pokazuje przyczynę, `modules.tray.mode = "force"` wymusza hostowanie.
-- **Brak pogody** — brak sieci albo złe `latitude`/`longitude`; błąd HTTP jest logowany, a etykieta po prostu znika.
-- **Brak tekstu piosenki** — LRCLIB nie ma synced lyrics dla utworu; panel pokazuje `No synced lyrics`, nie pustkę.
-- **Config nie działa** — literówka w TOML zostawia stary config i loguje błąd parsowania; popraw plik i zapisz ponownie (albo `cookieshell msg reload`).
+- **The bar does not appear** — no `wlr-layer-shell` in the compositor or a wrong `bar.output`; check `doctor` and the shell log.
+- **Empty tray** — the StatusNotifier watcher is owned by another bar; `doctor` shows the reason, `modules.tray.mode = "force"` hosts them anyway.
+- **No weather** — no network or wrong `latitude`/`longitude`; the HTTP error is logged and the label simply disappears.
+- **No lyrics** — LRCLIB has no synced lyrics for the track; the panel shows `No synced lyrics` rather than an empty area.
+- **Config does not apply** — a TOML typo keeps the old config and logs a parse error; fix the file and save again (or `cookieshell msg reload`).
 
-## Budżet wydajności
+## Performance budget
 
-- RSS w idle: cel < 150 MB.
-- CPU w idle: bez animacji brak redraw; zegar 1 s, audio 1 s, bateria 30 s.
-- GPU w idle: cel < 3%.
+- Idle RSS: target < 150 MB.
+- Idle CPU: no redraw without animation; clock 1 s, audio 1 s, battery 30 s.
+- Idle GPU: target < 3%.
 
-RSS i CPU mierzy `cookieshell doctor --perf`. GPU nie jest mierzone przez shell — nie ma przenośnego licznika. Sprawdzaj ręcznie `nvtop` (AMD/Intel) albo `radeontop` (AMD) na statycznym barze.
+RSS and CPU are measured by `cookieshell doctor --perf`. GPU is not measured by the shell — there is no portable counter. Check manually with `nvtop` (AMD/Intel) or `radeontop` (AMD) on a static bar.
 
-## Dokumentacja
+## Documentation
 
-- [`docs/driftwm-blur.md`](docs/driftwm-blur.md) — blur: protokół, fallback, weryfikacja.
-- [`docs/superpowers/specs/2026-12-11-cookieshell-design.md`](docs/superpowers/specs/2026-12-11-cookieshell-design.md) — projekt.
+- [`docs/driftwm-blur.md`](docs/driftwm-blur.md) — blur: protocol, fallback, verification.
+- [`docs/superpowers/specs/2026-12-11-cookieshell-design.md`](docs/superpowers/specs/2026-12-11-cookieshell-design.md) — design.

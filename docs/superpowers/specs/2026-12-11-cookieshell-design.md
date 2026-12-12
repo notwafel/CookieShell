@@ -1,108 +1,108 @@
 # CookieShell — design
 
-Data: 2026-12-11
-Status: draft do akceptacji
-Autor: wspólnie (operator + agent)
+Date: 2026-12-11
+Status: draft for acceptance
+Author: jointly (operator + agent)
 
 ## 1. Intent
 
-CookieShell to bar + panel dla kompozytora **driftwm**, napisany w Rust, bez Quickshella i bez QML. Ma dać wygląd z referencji (transparent + blur, dynamic island, spójny tray), zużywać mało RAM i GPU oraz być w całości sterowany plikiem konfiguracyjnym.
+CookieShell is a bar + panel for the **driftwm** compositor, written in Rust, without Quickshell and without QML. It should reproduce the look of the reference (transparent + blur, dynamic island, consistent tray), use little RAM and GPU, and be fully driven by a configuration file.
 
-Dlaczego: obecny shell na referencji (DarkShadowShell, Hyprland + Quickshell) zjada 0.5–2 GB RAM i ~15% GPU. CookieShell ma robić to samo wizualnie przy koszcie rzędu 100–150 MB RAM i kilku procent GPU.
+Why: the current shell in the reference (DarkShadowShell, Hyprland + Quickshell) eats 0.5–2 GB RAM and ~15% GPU. CookieShell should look the same at a cost of roughly 100–150 MB RAM and a few percent GPU.
 
-## 2. Cele
+## 2. Goals
 
-- Bar w trzech strefach: lewa (logo, desktopy, tytuł aktywnego okna), środek (dynamic island), prawa (power, wifi, bluetooth, audio, tray).
-- Dynamic island: zwinięta pokazuje datę, godzinę, pogodę, głośność; klik rozwija panel z zakładkami Today / System / About / Music.
-- Płynne animacje otwierania, przełączania zakładek i trybu lyrics.
-- Tray przez StatusNotifierItem z własnym renderowaniem ikon i menu (nie natywne menu aplikacji).
-- Muzyka przez MPRIS; lyrics synced z LRCLIB.
-- Wszystko konfigurowalne w TOML, hot reload.
-- Transparentność i blur: blur robi kompozytor (driftwm window rule), nie shell.
-- Brak crasha, gdy brakuje usługi (MPRIS, NM, BlueZ, tray, sieć).
+- Bar in three zones: left (logo, desktops, active window title), center (dynamic island), right (power, wifi, bluetooth, audio, tray).
+- Dynamic island: collapsed it shows the date, time, weather, volume; a click expands a panel with Today / System / About / Music tabs.
+- Smooth animations for opening, tab switching and lyrics mode.
+- Tray through StatusNotifierItem with our own icon and menu rendering (not the app's native menu).
+- Music through MPRIS; synced lyrics from LRCLIB.
+- Everything configurable in TOML, hot reload.
+- Transparency and blur: the compositor does the blur (driftwm window rule), not the shell.
+- No crash when a service is missing (MPRIS, NM, BlueZ, tray, network).
 
 ## 3. Non-goals (v1)
 
-- GUI do ustawień (przyszły rok).
-- Własny fork driftwm.
-- Prawdziwe, ukrywane workspaces. driftwm ma jedną kanwę; „desktop” = obszar kanwy.
+- Settings GUI (next year).
+- Our own driftwm fork.
+- Real, hidden workspaces. driftwm has one canvas; a "desktop" is a region of the canvas.
 - Notification daemon, launcher, lock screen, wallpaper daemon.
-- Łączenie z nową siecią Wi-Fi i parowanie nowych urządzeń BT (v1 tylko status, toggle, znane sieci/urządzenia; pełne dialogi w M5+).
+- Joining a new Wi-Fi network and pairing new BT devices (v1 only status, toggle, known networks/devices; full dialogs in M5+).
 - Quickshell, QML, GTK, Electron.
 
 ## 4. Anti-goals
 
-- >200 MB RSS w idle.
-- >5% GPU w idle na statycznym barze.
-- Widoczne klatkowanie animacji.
-- Zmiana wymagająca rekompilacji.
-- Crash lub pusty bar, gdy jedna usługa D-Bus nie działa.
-- Blur rysowany shaderem po stronie shella.
+- >200 MB RSS at idle.
+- >5% GPU at idle on a static bar.
+- Visible animation stutter.
+- A change that requires recompilation.
+- A crash or an empty bar when one D-Bus service is down.
+- Blur drawn by a shell-side shader.
 
-## 5. Ograniczenia
+## 5. Constraints
 
-- driftwm: smithay, jedna kanwa, bookmarks, IPC po Unix sockecie (`driftwm msg`, `subscribe`).
-- `wlr-layer-shell` wspierany. Powierzchnie warstwowe mogą dostać `blur = true` z window rule (potwierdzone w `src/render/layers.rs`).
-- driftwm obsługuje `ext-background-effect-v1` (klient sam zgłasza region blur), a `iced_exwlshell` wystawia `BlurRegions`. To preferowana droga, bo nie wymaga edycji configu kompozytora.
-- Globalne `[decorations] blur` **nie** obejmuje layer surfaces; per-rule lub per-klient region jest wymagany.
-- Kompozytor nie udostępnia API „pokaż tylko okna z obszaru X”. Wszystkie okna są zawsze na kanwie.
-- Jeden watcher StatusNotifier na sesję, ale wielu hostów. Jeśli watcher należy do waybara, `auto` nie rysuje tray (żeby nie dublować ikon); `force` pozwala hostować mimo to.
+- driftwm: smithay, one canvas, bookmarks, IPC over a Unix socket (`driftwm msg`, `subscribe`).
+- `wlr-layer-shell` supported. Layer surfaces can get `blur = true` from a window rule (confirmed in `src/render/layers.rs`).
+- driftwm supports `ext-background-effect-v1` (the client declares its own blur region), and `iced_exwlshell` exposes `BlurRegions`. This is the preferred path because it needs no compositor config edits.
+- Global `[decorations] blur` does **not** cover layer surfaces; a per-rule or per-client region is required.
+- The compositor exposes no "show only windows from region X" API. All windows are always on the canvas.
+- One StatusNotifier watcher per session, but many hosts. If the watcher belongs to waybar, `auto` does not draw the tray (to avoid duplicate icons); `force` hosts it anyway.
 - System: Arch Linux, Wayland, PipeWire, NetworkManager, BlueZ.
 
-## 6. Rozważane podejścia
+## 6. Considered approaches
 
-### A. Bookmarki jako desktopy (wybrane)
+### A. Bookmarks as desktops (chosen)
 
-Shell trzyma definicje desktopów w swoim configu. Przełączenie = `Camera` + opcjonalny `Zoom`. Aktywny desktop = najbliższy kamerze. Zajęty = ma przypisane okno (najbliższy desktop dla pozycji okna). Zero zmian w kompozytorze.
+The shell keeps desktop definitions in its own config. Switching = `Camera` + optional `Zoom`. The active desktop = the nearest one to the camera. Busy = has a window assigned (nearest desktop to the window position). Zero compositor changes.
 
-Koszt: mały. Minus: okna innych desktopów nadal są na kanwie i widać je przy panowaniu. „Fixed mode” może tylko przywracać kamerę, nie zablokuje gestów.
+Cost: small. Minus: windows of other desktops are still on the canvas and visible while panning. "Fixed mode" can only restore the camera; it cannot block gestures.
 
 ### B. Fork driftwm
 
-Prawdziwe canvasy i ukrywanie okien. Odrzucone: utrzymywanie forka eksperymentalnego, robionego AI kompozytora, każdy bug nasz, każdy upstream commit to konflikt.
+Real canvases and hidden windows. Rejected: maintaining an experimental fork of an AI-made compositor means every bug is ours and every upstream commit is a conflict.
 
-### C. Przesuwanie okien poza ekran / suspend
+### C. Move windows off-screen / suspend
 
-Odrzucone: psuje alt-tab, session restore i stan aplikacji.
+Rejected: breaks alt-tab, session restore and app state.
 
 ## 7. Stack
 
-- Język: Rust 2024, MSRV zgodny z iced 0.14.
-- UI: `iced` 0.14 + `iced_exwlshell` 0.21 (layer-shell, wiele powierzchni, popupy traktujemy jako eksperymentalne i nie używamy ich).
+- Language: Rust 2024, MSRV matching iced 0.14.
+- UI: `iced` 0.14 + `iced_exwlshell` 0.21 (layer-shell, multiple surfaces, popups are treated as experimental and unused).
 - Renderer: wgpu.
 - D-Bus: `zbus` (MPRIS, NetworkManager, BlueZ, SNI, DBusMenu, logind).
-- Async: tokio (feature iced).
-- Serializacja: `serde`, `serde_json`, `toml`.
-- HTTP: `reqwest` z rustls (LRCLIB, Open-Meteo).
-- Obrazy: `image` (album art, ikony tray).
-- Ikony: wbudowane SVG (Lucide, ISC) + `iced` svg feature.
-- Fonty: systemowe przez `fontdb`, fallback wbudowany.
-- Logi: `tracing` + `tracing-subscriber`.
-- Config hot reload: `notify` + debounce 250 ms.
-- Testy: `cargo test`, `clippy -D warnings`, `rustfmt`.
+- Async: tokio (iced feature).
+- Serialization: `serde`, `serde_json`, `toml`.
+- HTTP: `reqwest` with rustls (LRCLIB, Open-Meteo).
+- Images: `image` (album art, tray icons).
+- Icons: built-in SVG (Lucide, ISC) + `iced` svg feature.
+- Fonts: system through `fontdb`, built-in fallback.
+- Logs: `tracing` + `tracing-subscriber`.
+- Config hot reload: `notify` + 250 ms debounce.
+- Tests: `cargo test`, `clippy -D warnings`, `rustfmt`.
 
-## 8. Architektura procesu
+## 8. Process architecture
 
-Jeden binarny crate `cookieshell`, moduły:
+One binary crate `cookieshell`, modules:
 
 ```
 src/
   main.rs            # start iced, CLI
-  app.rs             # stan UI, Message, update, view
+  app.rs             # UI state, Message, update, view
   config.rs          # schema, load, merge, watch
-  theme.rs           # kolory, typografia, spacing, radius
+  theme.rs           # colors, typography, spacing, radius
   ipc/
-    mod.rs           # serde typy driftwm
+    mod.rs           # serde types for driftwm
     client.rs        # socket, request/reply
-    subscribe.rs     # strumień stanu do iced Subscription
-    control.rs       # własny socket CLI (desktop next, toggle-island)
-  desktop.rs         # model desktopów, przypisanie okien, aktywny
+    subscribe.rs     # state stream into an iced Subscription
+    control.rs       # our own CLI socket (desktop next, toggle-island)
+  desktop.rs         # desktop model, window assignment, active
   surfaces/
-    bar.rs           # lewa strefa, island collapsed, prawa strefa
-    panel.rs         # rozwinięty panel, zakładki
-    menu.rs          # menu tray
-    scrim.rs         # klik poza panelem
-  widgets/           # wspólne: pill, icon_button, slider, ring, card
+    bar.rs           # left zone, collapsed island, right zone
+    panel.rs         # expanded panel, tabs
+    menu.rs          # tray menu
+    scrim.rs         # click outside the panel
+  widgets/           # shared: pill, icon_button, slider, ring, card
   tabs/
     today.rs
     system.rs
@@ -120,43 +120,43 @@ src/
     battery.rs
     sysinfo.rs
     tray/
-      mod.rs         # SNI watcher + itemy
-      dbusmenu.rs    # layout i eventy
+      mod.rs         # SNI watcher + items
+      dbusmenu.rs    # layout and events
       icon.rs        # pixmap -> iced image
   util/              # truncate, easing, spring, lrc parser
 ```
 
-Zasady:
+Rules:
 
-- UI jest jednowątkowe (iced). Wszystkie usługi komunikują się przez `Message` i `Subscription`. Brak `Arc<Mutex<...>>` w stanie UI.
-- Każda usługa ma własny typ stanu i własny błąd; brak usługi = stan `Unavailable`, nie panic.
-- Żadnych `unwrap()` w ścieżkach runtime poza niezmiennikami udowodnionymi typem.
+- The UI is single-threaded (iced). All services communicate through `Message` and `Subscription`. No `Arc<Mutex<...>>` in UI state.
+- Every service has its own state type and its own error; a missing service = `Unavailable` state, not a panic.
+- No `unwrap()` in runtime paths outside invariants proven by the type.
 
-## 9. Powierzchnie Wayland
+## 9. Wayland surfaces
 
-Cztery niezależne layer surfaces, wszystkie z namespace `cookieshell-*`:
+Four independent layer surfaces, all with the `cookieshell-*` namespace:
 
-| Namespace | Layer | Anchor | Rozmiar | Rola |
+| Namespace | Layer | Anchor | Size | Role |
 |---|---|---|---|---|
-| `cookieshell-bar` | Top | top, left, right | pełna szerokość × `bar.height` | bar + zwinięta island |
-| `cookieshell-panel` | Overlay | top, center | `island.width_expanded` × wysokość zakładki | rozwinięty panel |
-| `cookieshell-menu` | Overlay | top, right | 280 × dynamiczna | menu tray |
-| `cookieshell-scrim` | Top | top, left, right, bottom | pełny ekran minus bar | zamykanie klikiem |
+| `cookieshell-bar` | Top | top, left, right | full width × `bar.height` | bar + collapsed island |
+| `cookieshell-panel` | Overlay | top, center | `island.width_expanded` × tab height | expanded panel |
+| `cookieshell-menu` | Overlay | top, right | 280 × dynamic | tray menu |
+| `cookieshell-scrim` | Top | top, left, right, bottom | full screen minus the bar | close on click |
 
-- `cookieshell-bar` ma powierzchnię `bar.height` i `exclusive_zone = bar.height`; compositor dolicza do strefy `margin`, więc zarezerwowane jest dokładnie `height + margin` i okna zaczynają się na dolnej krawędzi baru.
-- Panel i menu startują ukryte; pokazywane przez `iced_exwlshell` (open/close surface), nie przez zmianę przezroczystości całego ekranu.
-- Scrim pokazuje się razem z panelem/menu, anchored z górnym marginesem równym wysokości baru. Klik w scrim zamyka panel.
-- `Escape` zamyka panel: panel powstaje z keyboard interactivity `Exclusive` na czas otwarcia (`OnDemand` dawałby fokus dopiero po kliknięciu w panel, więc Escape nie działałby od razu). Scrim i tak blokuje kliknięcia w okna, więc panel jest modalny.
-- Popupy xdg nie są używane (eksperymentalne w iced_exwlshell).
+- `cookieshell-bar` has a `bar.height` surface and `exclusive_zone = bar.height`; the compositor adds `margin` to the zone, so exactly `height + margin` is reserved and windows start at the bar's bottom edge.
+- The panel and menu start hidden; they are shown by `iced_exwlshell` (open/close surface), not by changing the transparency of the whole screen.
+- The scrim appears together with the panel/menu, anchored with a top margin equal to the bar height. A click on the scrim closes the panel.
+- `Escape` closes the panel: the panel is created with `Exclusive` keyboard interactivity while open (`OnDemand` would only focus it after a click, so Escape would not work immediately). The scrim blocks clicks into windows anyway, so the panel is modal.
+- xdg popups are not used (experimental in iced_exwlshell).
 
-**Wyjście (output).** v1 rysuje wszystkie powierzchnie na jednym outputcie: `[bar] output = "auto" | "<nazwa>"`. `auto` bierze output, na którym jest kursor przy starcie (fallback: pierwszy aktywny). Panel, menu i scrim są na tym samym outputcie co bar. `cookieshell msg desktop ...` działa na tym outputcie. Multi-output (bar na każdym ekranie, per-output aktywny desktop, panel na ekranie kliknięcia) to M7; architektura stanu od początku trzyma dane per-output, ale v1 renderuje jeden.
+**Output.** v1 draws all surfaces on one output: `[bar] output = "auto" | "<name>"`. `auto` takes the output under the cursor at startup (fallback: the first active one). The panel, menu and scrim are on the same output as the bar. `cookieshell msg desktop ...` acts on that output. Multi-output (a bar on every screen, per-output active desktop, panel on the clicked screen) is M7; the state architecture keeps data per output from the start, but v1 renders one.
 
-## 10. Blur i przezroczystość
+## 10. Blur and transparency
 
-Shell rysuje półprzezroczyste tło (`#1c1c1ecc` itd.). Blur zapewnia driftwm, na dwa sposoby:
+The shell draws a semi-transparent background (`#1c1c1ecc` etc.). driftwm provides the blur, in two ways:
 
-1. **Preferowany: region od klienta.** `iced_exwlshell` wystawia `BlurRegions`; shell zgłasza prostokąty pigułek/panelu przez `ext-background-effect-v1`. Zero konfiguracji po stronie użytkownika, blur dokładnie tam, gdzie trzeba.
-2. **Fallback: window rule.** Jeśli region nie zadziała (starszy driftwm), `doctor` wypisuje snippet do `~/.config/driftwm/config.toml`:
+1. **Preferred: client region.** `iced_exwlshell` exposes `BlurRegions`; the shell declares pill/panel rectangles through `ext-background-effect-v1`. Zero user configuration, blur exactly where needed.
+2. **Fallback: window rule.** If the region does not work (older driftwm), `doctor` prints a snippet for `~/.config/driftwm/config.toml`:
 
 ```toml
 [[window_rules]]
@@ -172,19 +172,19 @@ app_id = "cookieshell-menu"
 blur   = true
 ```
 
-Bez obu dróg shell nadal działa, tylko tło jest płaskie. `doctor` rozróżnia „brak protokołu” od „brak reguły”.
+Without either path the shell still works, only the background is flat. `doctor` distinguishes "no protocol" from "no rule".
 
-`corner_radius` i `shadow` na layer surfaces są opt-in; nie polegamy na nich. Zaokrąglenia rysuje iced, cień zostaje w granicach powierzchni (padding).
+`corner_radius` and `shadow` on layer surfaces are opt-in; we do not rely on them. iced draws the rounding, the shadow stays inside the surface (padding).
 
-## 11. Model desktopów
+## 11. Desktop model
 
 Config:
 
 ```toml
 [desktops]
 mode = "canvas"        # "canvas" | "fixed"
-active_radius = 900    # jednostki kanwy
-snap_back = false      # tylko fixed: wróć na aktywny po bezczynności
+active_radius = 900    # canvas units
+snap_back = false      # fixed only: return to the active one after idle
 idle_ms = 800
 show = "dots"          # "dots" | "icons" | "count"
 max_title_chars = 40
@@ -197,100 +197,100 @@ y     = 0
 zoom  = 1.0
 ```
 
-- **Źródło prawdy**: config CookieShella. Nie czytamy ani nie zapisujemy bookmarków driftwm. Dzięki temu jest jedno miejsce z pozycjami i zoomem, a istniejące bookmarks użytkownika zostają nietknięte.
-- **Przełączenie**: wyślij `{"Camera":[x,y]}` i, jeśli `zoom` ustawiony, `{"Zoom":zoom}`. Shell ignoruje własny feedback przez 500 ms, żeby nie migać.
-- **Aktywny**: desktop o minimalnej odległości euklidesowej od `camera` danego outputu. Jeśli odległość > `active_radius`, zostaje ostatni aktywny (histereza). Liczone per output, nawet jeśli v1 renderuje jeden.
-- **Zajęty**: okno przypisane do najbliższego desktopu po `position`. Nie liczą się: `is_widget`, `suspended`, oraz wpisy z top-level `pinned` i `fullscreen` (dopasowane po `id`). Baseline: driftwm `main` z 2026-12-11; `windows[]` ma `id, app_id, title, position, size, is_focused, is_widget, suspended, mode, pid`, a pinned/fullscreen są w osobnych tablicach.
-- **Licznik**: `count` = liczba przypisanych okien. `dots` = kropki (max 3). `icons` = ikony `app_id` (max 4).
-- **Tytuł aktywnego okna**: `is_focused` z feedu, obcięty do `max_title_chars` z elipsą.
-- **Fixed mode**: dodatkowo `snap_back` po `idle_ms` bez zmian kamery, jeśli poza `active_radius`. Gesty pozostają aktywne; to świadome ograniczenie, nie blokada.
-- **Brak desktopów w configu**: shell działa jak zwykły bar bez lewej strefy desktopów.
-- **Klawisze**: shell nie przejmuje i nie nadpisuje `mod+1..4` driftwm (te nadal chodzą do bookmarków). Przełączanie desktopów to `cookieshell msg desktop ...`; użytkownik sam binduje, jeśli chce. `doctor` wykrywa kolizję i pokazuje gotowy snippet.
+- **Source of truth**: the CookieShell config. We neither read nor write driftwm bookmarks. That leaves one place with positions and zoom, and the user's existing bookmarks stay untouched.
+- **Switch**: send `{"Camera":[x,y]}` and, if `zoom` is set, `{"Zoom":zoom}`. The shell ignores its own feedback for 500 ms to avoid flicker.
+- **Active**: the desktop with the minimum Euclidean distance from the output's `camera`. If the distance > `active_radius`, the last active one stays (hysteresis). Computed per output, even though v1 renders one.
+- **Busy**: a window is assigned to the nearest desktop by `position`. Excluded: `is_widget`, `suspended`, and entries from the top-level `pinned` and `fullscreen` arrays (matched by `id`). Baseline: driftwm `main` from 2026-12-11; `windows[]` has `id, app_id, title, position, size, is_focused, is_widget, suspended, mode, pid`, and pinned/fullscreen live in separate arrays.
+- **Counter**: `count` = number of assigned windows. `dots` = dots (max 3). `icons` = `app_id` icons (max 4).
+- **Active window title**: `is_focused` from the feed, truncated to `max_title_chars` with an ellipsis.
+- **Fixed mode**: additionally `snap_back` after `idle_ms` without camera changes, if outside `active_radius`. Gestures stay active; this is a deliberate limitation, not a block.
+- **No desktops in the config**: the shell behaves like a plain bar without the desktop zone.
+- **Keys**: the shell neither grabs nor overrides driftwm's `mod+1..4` (they still go to bookmarks). Switching desktops is `cookieshell msg desktop ...`; the user binds it themselves if they want. `doctor` detects the collision and shows a ready snippet.
 
-## 12. Źródła danych
+## 12. Data sources
 
-| Dane | Źródło | Częstotliwość |
+| Data | Source | Frequency |
 |---|---|---|
-| Okna, kamera, zoom, focus | driftwm `subscribe` (JSON line) | per event, throttle 30 Hz |
-| Desktopy | własny config | hot reload |
-| MPRIS | zbus, `org.mpris.MediaPlayer2.*` | sygnały + position 500 ms gdy playing |
-| Lyrics | LRCLIB HTTP, cache LRC | raz na utwór |
-| Pogoda | Open-Meteo HTTP | 15 min |
-| Głośność/mikrofon | `wpctl` (get/set), poll 1 s, debounce 40 ms | 1 s |
-| Wi-Fi | NetworkManager D-Bus | sygnały + 5 s |
-| Bluetooth | BlueZ D-Bus | sygnały |
-| Bateria | `/sys/class/power_supply` | 30 s |
-| CPU/RAM/disk/temp | `/proc`, `/sys` | 2 s (tylko gdy panel otwarty) |
-| Power | logind/systemctl | akcja |
-| Tray | SNI + DBusMenu przez zbus | sygnały |
+| Windows, camera, zoom, focus | driftwm `subscribe` (JSON line) | per event, throttled to 30 Hz |
+| Desktops | our own config | hot reload |
+| MPRIS | zbus, `org.mpris.MediaPlayer2.*` | signals + position every 500 ms while playing |
+| Lyrics | LRCLIB HTTP, LRC cache | once per track |
+| Weather | Open-Meteo HTTP | 15 min |
+| Volume/microphone | `wpctl` (get/set), poll 1 s, debounce 40 ms | 1 s |
+| Wi-Fi | NetworkManager D-Bus | signals + 5 s |
+| Bluetooth | BlueZ D-Bus | signals |
+| Battery | `/sys/class/power_supply` | 30 s |
+| CPU/RAM/disk/temp | `/proc`, `/sys` | 2 s (only while the panel is open) |
+| Power | logind/systemctl | on action |
+| Tray | SNI + DBusMenu through zbus | signals |
 
-Subskrypcja driftwm: parser odrzuca nieznane pola (`#[serde(default)]`), throttluje do 30 Hz i nie wywołuje redraw, jeśli snapshot się nie zmienił. Kontrakt: driftwm `main` z 2026-12-11. Wersję zapisujemy w README i sprawdzamy w `doctor`; brak pola nigdy nie jest błędem parsowania.
+driftwm subscription: the parser ignores unknown fields (`#[serde(default)]`), throttles to 30 Hz and does not trigger a redraw when the snapshot did not change. Contract: driftwm `main` from 2026-12-11. The version is recorded in the README and checked in `doctor`; a missing field is never a parse error.
 
-Fullscreen: jeśli `outputs.<bar_output>.fullscreen` nie jest puste, bar się chowa (`[bar] hide_on_fullscreen = true`, default), a panel nie otwiera się. Po wyjściu z fullscreen bar wraca.
+Fullscreen: if `outputs.<bar_output>.fullscreen` is not empty, the bar hides (`[bar] hide_on_fullscreen = true`, default) and the panel does not open. After leaving fullscreen the bar returns.
 
-## 13. Dynamic island — wygląd i zachowanie
+## 13. Dynamic island — look and behavior
 
-### Zwinięta (w barze)
+### Collapsed (in the bar)
 
-Pigułka na środku: ikona/logo, data `Fri · 11/12`, godzina `18:59`, pogoda `0°` + ikona, słupki głośności. Szerokość animowana sprężyną. Klik = open panel. Prawy klik = quick menu (play/pause, mute).
+A pill in the center: icon/logo, date `Fri · 11/12`, time `18:59`, weather `0°` + icon, volume bars. Width animated with a spring. Click = open panel. Right click = quick menu (play/pause, mute).
 
-### Rozwinięta
+### Expanded
 
-Panel pod barem, ten sam gradient/glass, zaokrąglenie 24 px. Górny rząd: cztery pill-taby z ikoną i etykietą; aktywny tab ma jaśniejsze tło i delikatny glow. Przejście między tabami: crossfade treści 180 ms + przesunięcie 8 px; wysokość panelu zmienia się skokowo przy zmianie tabu (surface resize), treść animuje się wewnątrz.
+A panel below the bar, same gradient/glass, 24 px rounding. Top row: four pill tabs with an icon and label; the active tab has a lighter background and a subtle glow. Tab transition: content crossfade 180 ms + 8 px shift; the panel height changes abruptly on tab change (surface resize), the content animates inside.
 
 #### Today
 
-Lewa kolumna: dzień tygodnia, duża data, pogoda (ikona, temperatura, opis, miasto). Prawa: miesiąc + siatka kalendarza, dzisiejszy dzień podświetlony. Dół: pasek postępu dnia z procentem. Wszystko na przezroczystym tle, bez ciemnej karty.
+Left column: weekday, large date, weather (icon, temperature, description, city). Right: month + calendar grid, today highlighted. Bottom: day progress bar with a percentage. Everything on a transparent background, no dark card.
 
 #### System
 
-Zaprojektowany od zera, spójny z całością:
+Designed from scratch, consistent with the rest:
 
-- Górny rząd: trzy duże karty: CPU (ring %), RAM (ring %), Dysk (ring %).
-- Środkowy: sieć (SSID, IP, ↓/↑), bateria (%, czas), temperatura.
-- Dół: skróty: mute mikrofonu, tryb oszczędzania, odświeżanie, otwórz `btop`/`nm-connection-editor`.
+- Top row: three large cards: CPU (ring %), RAM (ring %), Disk (ring %).
+- Middle: network (SSID, IP, ↓/↑), battery (%, time), temperature.
+- Bottom: shortcuts: mute microphone, power-saving mode, refresh, open `btop`/`nm-connection-editor`.
 
-Brak wykresów historycznych w v1 (tylko wartości bieżące).
+No historical charts in v1 (current values only).
 
 #### About
 
-Hostname, dystrybucja, kernel, driftwm version, CookieShell version, uptime, sesja. Duża ikona systemu/logo. Karta informacyjna transparentna, nie ciemna. Sekcja „Updates”: jeśli `checkupdates` dostępne, pokaż liczbę; przycisk otwiera terminal z `sudo pacman -Syu`. Bez własnego updatera.
+Hostname, distribution, kernel, driftwm version, CookieShell version, uptime, session. A large system icon/logo. The info card is transparent, not dark. "Updates" section: if `checkupdates` is available, show the count; the button opens a terminal with `sudo pacman -Syu`. No updater of our own.
 
 #### Music
 
-Okładka po lewej (zaokrąglona), tytuł, artysta, album. Pasek postępu z czasem. Przyciski prev/play/next. Prawy górny przycisk `Lyrics` przełącza tryb lyrics. **Bez** fal dźwiękowych pod tytułem.
+Artwork on the left (rounded), title, artist, album. A progress bar with time. Prev/play/next buttons. The top-right `Lyrics` button toggles lyrics mode. **No** sound waves under the title.
 
 #### Lyrics
 
-Panel rośnie do ~720 × 220. Trzy linie: poprzednia (przygaszona), aktualna (większa, jaśniejsza, delikatny glow), następna (przygaszona). Przewijanie sprężyną, timing z MPRIS position + offset z configu. Brak synced lyrics = komunikat „No synced lyrics”, nie pustka. Źródło: LRCLIB, cache w `~/.cache/cookieshell/lyrics/<sha256>.lrc`.
+The panel grows to ~720 × 220. Three lines: previous (dimmed), current (larger, brighter, subtle glow), next (dimmed). Scrolling with a spring, timing from MPRIS position + the config offset. No synced lyrics = a "No synced lyrics" message, not an empty area. Source: LRCLIB, cache in `~/.cache/cookieshell/lyrics/<sha256>.lrc`.
 
-## 14. Prawa strefa
+## 14. Right zone
 
-Kolejność: power, wifi, bluetooth, głośność, tray.
+Order: power, wifi, bluetooth, volume, tray.
 
-- **Power**: klik otwiera menu: Lock, Logout, Suspend, Reboot, Shutdown. Potwierdzenie tylko dla Reboot/Shutdown (klik drugi raz w 3 s).
-- **Wi-Fi**: ikona zależna od siły sygnału; klik otwiera listę sieci (SSID, siła, zabezpieczenie), toggle radia, „Open network settings” (`nm-connection-editor`). Łączenie z nową siecią w v1 przez systemowy edytor.
-- **Bluetooth**: status + lista znanych urządzeń, connect/disconnect, toggle adaptera. Parowanie nowych w v1 przez `bluetoothctl` w terminalu (przycisk).
-- **Głośność**: klik otwiera suwak sink + mute, suwak mikrofonu + mute. Scroll na ikonie zmienia głośność.
-- **Tray**: ikony SNI, max `modules.tray.max_items`; nadmiar w „overflow” menu. Lewy klik = Activate, środkowy = SecondaryActivate, prawy = własne menu.
+- **Power**: a click opens a menu: Lock, Logout, Suspend, Reboot, Shutdown. Confirmation only for Reboot/Shutdown (click again within 3 s).
+- **Wi-Fi**: icon depends on signal strength; a click opens the network list (SSID, strength, security), radio toggle, "Open network settings" (`nm-connection-editor`). Joining a new network in v1 goes through the system editor.
+- **Bluetooth**: status + list of known devices, connect/disconnect, adapter toggle. Pairing new devices in v1 goes through `bluetoothctl` in a terminal (button).
+- **Volume**: a click opens the sink slider + mute, the microphone slider + mute. Scrolling on the icon changes the volume.
+- **Tray**: SNI icons, max `modules.tray.max_items`; the excess goes into an "overflow" menu. Left click = Activate, middle = SecondaryActivate, right = our own menu.
 
-**Role SNI.** Watcher (`org.kde.StatusNotifierWatcher`) i host to dwie role. `[modules.tray] mode`:
+**SNI roles.** Watcher (`org.kde.StatusNotifierWatcher`) and host are two roles. `[modules.tray] mode`:
 
-- `"auto"` (default): jeśli nazwa watchera jest wolna, CookieShell ją zajmuje i jest hostem. Jeśli watcher należy do kogoś innego (waybar), tray jest ukryty, a `doctor` mówi dlaczego — bez duplikatów ikon.
-- `"force"`: rejestruje się jako host przy cudzym watcherze. Świadome duplikaty, do testów lub gdy inny host nie rysuje ikon.
-- `"off"`: brak tray.
+- `"auto"` (default): if the watcher name is free, CookieShell takes it and is the host. If the watcher belongs to someone else (waybar), the tray is hidden and `doctor` says why — no duplicate icons.
+- `"force"`: registers as a host next to a foreign watcher. Deliberate duplicates, for testing or when another host does not draw icons.
+- `"off"`: no tray.
 
-CookieShell zawsze jest hostem własnych itemów; nie renderuje ikon z cudzego hosta.
+CookieShell is always the host of its own items; it does not render icons from a foreign host.
 
-### Menu tray (własne)
+### Tray menu (our own)
 
-Renderowane z DBusMenu: nagłówek (ikona, nazwa, status „Running in the background”), pozycje, separatory, na dole akcja destrukcyjna (jeśli item wystawia Quit/Close) w kolorze `danger`. Hover = jaśniejsze tło. Klik = `Event(id, "clicked")`. `AboutToShow` wywoływane przed otwarciem. Brak menu = prawy klik robi Activate.
+Rendered from DBusMenu: header (icon, name, "Running in the background" status), items, separators, and a destructive action at the bottom (if the item exposes Quit/Close) in the `danger` color. Hover = lighter background. Click = `Event(id, "clicked")`. `AboutToShow` is called before opening. No menu = right click does Activate.
 
-## 15. Konfiguracja
+## 15. Configuration
 
-Plik: `~/.config/cookieshell/config.toml` (respektuje `XDG_CONFIG_HOME`). Brak pliku = wbudowane defaulty. Hot reload, błąd parsowania nie zabija procesu: zostaje ostatni dobry config + toast w logach.
+File: `~/.config/cookieshell/config.toml` (respects `XDG_CONFIG_HOME`). A missing file = built-in defaults. Hot reload, a parse error does not kill the process: the last good config stays + a log toast.
 
-Szkielet:
+Skeleton:
 
 ```toml
 [bar]
@@ -338,13 +338,13 @@ step = 5
 confirm = ["reboot", "shutdown"]
 ```
 
-Każda sekcja opcjonalna. Nieznane klucze = warning, nie błąd.
+Every section is optional. Unknown keys = a warning, not an error.
 
-**Hot reload.** Live: kolory, przezroczystość, widoczność modułów, lista desktopów, współrzędne pogody, offset lyrics, `max_title_chars`, `tray.mode`. Wymaga restartu: `bar.height`, `bar.output`, `bar.font`, `bar.font_size`, `island.width_*`. Po zmianie wymagającej restartu shell pokazuje w logu i w `doctor` jasny komunikat; nie próbuje rekreować powierzchni w locie. To świadomy kompromis: mniej stanów pośrednich i bugów.
+**Hot reload.** Live: colors, transparency, module visibility, desktop list, weather coordinates, lyrics offset, `max_title_chars`, `tray.mode`. Requires a restart: `bar.height`, `bar.output`, `bar.font`, `bar.font_size`, `island.width_*`. After a change that requires a restart the shell prints a clear message in the log and in `doctor`; it does not try to recreate surfaces on the fly. This is a deliberate trade-off: fewer intermediate states and bugs.
 
-## 16. Własne IPC (CLI)
+## 16. Our own IPC (CLI)
 
-Osobny socket `$XDG_RUNTIME_DIR/cookieshell.sock`, 0600, JSON line:
+A separate socket `$XDG_RUNTIME_DIR/cookieshell.sock`, 0600, JSON line:
 
 ```
 cookieshell msg desktop <name|next|prev|1..N>
@@ -353,7 +353,7 @@ cookieshell msg reload
 cookieshell msg doctor
 ```
 
-Do bindowania w driftwm:
+For binding in driftwm:
 
 ```toml
 [keybindings]
@@ -362,59 +362,59 @@ Do bindowania w driftwm:
 "mod+Tab" = "spawn cookieshell msg desktop next"
 ```
 
-Uwaga: `mod+1..4` w driftwm domyślnie chodzą do bookmarków. Shell ich nie nadpisuje; jeśli użytkownik chce nimi przełączać desktopy, sam zmienia bindingi (snippet wyżej). `doctor` wykrywa kolizję.
+Note: `mod+1..4` in driftwm go to bookmarks by default. The shell does not override them; if the user wants them to switch desktops, they change the bindings themselves (snippet above). `doctor` detects the collision.
 
-`doctor` sprawdza: socket driftwm, wersję driftwm, reguły blur / protokół blur, MPRIS, NM, BlueZ, SNI watcher/host, fonty, LRCLIB, output, kolizje klawiszy.
+`doctor` checks: the driftwm socket, driftwm version, blur rules / blur protocol, MPRIS, NM, BlueZ, SNI watcher/host, fonts, LRCLIB, output, key collisions.
 
-## 17. Wydajność
+## 17. Performance
 
-- Idle: brak animacji = brak redraw. Clock tick 1 s, audio poll 1 s, battery 30 s.
-- Panel otwarty: system stats 2 s, MPRIS position 500 ms tylko gdy `Playing`.
-- Animacje: spring, 60 FPS, tylko podczas przejścia; po ustabilizowaniu stop.
-- Feed driftwm: throttle 30 Hz, pomijanie identycznych snapshotów.
-- Cache: okładki i lyrics na dysku; pogoda w pamięci.
-- Budżet: RSS < 150 MB idle, GPU < 3% idle. Pomiar w `doctor --perf`.
+- Idle: no animation = no redraw. Clock tick 1 s, audio poll 1 s, battery 30 s.
+- Panel open: system stats 2 s, MPRIS position 500 ms only while `Playing`.
+- Animations: spring, 60 FPS, only during a transition; stop once stable.
+- driftwm feed: throttled to 30 Hz, identical snapshots skipped.
+- Cache: artwork and lyrics on disk; weather in memory.
+- Budget: RSS < 150 MB idle, GPU < 3% idle. Measured in `doctor --perf`.
 
 ## 18. Milestones
 
-| # | Zakres | Kryterium akceptacji |
+| # | Scope | Acceptance criterion |
 |---|---|---|
-| M0 | Scaffold, config, theme, logi, IPC driftwm, model stanu, puste surfaces | `cargo run` pokazuje przezroczysty bar; `subscribe` aktualizuje stan; testy configu i parsera |
-| M1 | Lewa strefa: logo, desktopy, zajętość, tytuł, przełączanie + CLI | Klik desktopu zmienia kamerę; aktywny/zajęty zgodny z feedem; testy przypisania |
-| M2 | Island zwinięta + panel + Today/System/About + animacje + scrim/Escape | Otwarcie/zamknięcie bez migania; przełączanie tabów; Escape i klik poza zamykają |
-| M3 | Prawa strefa: power, audio, wifi/bt status, bateria | Menu power działa; scroll zmienia głośność; brak usług = ukryta ikona, nie crash |
-| M4 | Music + MPRIS + lyrics + tryb lyrics | Metadane i kontrola gracza; linie zgadzają się z pozycją; cache |
-| M5 | Tray SNI + DBusMenu + własne menu | Ikony widoczne; prawy klik renderuje menu w naszym stylu; akcje działają |
-| M6 | Polish: hot reload, doctor, README, perf, testy integracyjne | Budżety spełnione; `doctor` zielony; dokumentacja instalacji |
-| M7 | Multi-output: bar na każdym ekranie, per-output aktywny desktop, panel na ekranie kliknięcia | Dwa monitory: niezależne desktopy i panele; brak migania między ekranami |
+| M0 | Scaffold, config, theme, logs, driftwm IPC, state model, empty surfaces | `cargo run` shows a transparent bar; `subscribe` updates the state; config and parser tests |
+| M1 | Left zone: logo, desktops, occupancy, title, switching + CLI | Clicking a desktop changes the camera; active/busy matches the feed; assignment tests |
+| M2 | Collapsed island + panel + Today/System/About + animations + scrim/Escape | Open/close without flicker; tab switching; Escape and an outside click close it |
+| M3 | Right zone: power, audio, wifi/bt status, battery | The power menu works; scrolling changes the volume; a missing service = a hidden icon, not a crash |
+| M4 | Music + MPRIS + lyrics + lyrics mode | Metadata and player control; lines match the position; cache |
+| M5 | Tray SNI + DBusMenu + our own menu | Icons visible; right click renders the menu in our style; actions work |
+| M6 | Polish: hot reload, doctor, README, perf, integration tests | Budgets met; `doctor` green; installation docs |
+| M7 | Multi-output: a bar on every screen, per-output active desktop, panel on the clicked screen | Two monitors: independent desktops and panels; no flicker between screens |
 
-Snowflake rule: każdy milestone kończy się zielonym `cargo test`, `clippy`, `fmt` i ręcznym testem w nested driftwm (`driftwm --backend winit`).
+Snowflake rule: every milestone ends with a green `cargo test`, `clippy`, `fmt` and a manual test in nested driftwm (`driftwm --backend winit`).
 
-## 19. Testy
+## 19. Tests
 
-- Unit: config parse/merge/defaults, truncate, spring, LRC parser, wybór linii lyrics, przypisanie okien do desktopów, aktywny desktop z histerezą, mapowanie MPRIS metadata.
-- Integracyjne: fake driftwm socket serwujący snapshoty; fake MPRIS przez zbus (opcjonalnie); testy modelu bez UI.
-- Manualne: nested driftwm + shell; scenariusze: brak socketu, brak MPRIS, brak NM, brak tray, watcher zajęty, zmiana configu (live i restart), fullscreen, 100 okien, pan/zoom podczas otwartego panelu.
-- Brak testów pixelowych w v1.
+- Unit: config parse/merge/defaults, truncate, spring, LRC parser, lyrics line selection, window-to-desktop assignment, active desktop with hysteresis, MPRIS metadata mapping.
+- Integration: a fake driftwm socket serving snapshots; fake MPRIS through zbus (optional); model tests without UI.
+- Manual: nested driftwm + shell; scenarios: no socket, no MPRIS, no NM, no tray, watcher busy, config change (live and restart), fullscreen, 100 windows, pan/zoom with the panel open.
+- No pixel tests in v1.
 
-## 20. Ryzyka
+## 20. Risks
 
-| Ryzyko | Mitygacja |
+| Risk | Mitigation |
 |---|---|
-| iced_exwlshell młode API, zmiany między wersjami | pin wersji, abstrakcja nad surface, brak popupów |
-| driftwm eksperymentalny, IPC się zmieni | tolerancyjny parser, `doctor` wykrywa wersję |
-| Blur: protokół nieobsługiwany lub brak reguły | klient zgłasza region; fallback rule + `doctor` + snippet |
-| SNI watcher zajęty przez inny bar | `auto` ukrywa tray i mówi dlaczego; `force` świadomie duplikuje |
-| Feed per-frame przy pan/zoom | throttle 30 Hz + diff |
-| Fonty systemowe | fontdb + wbudowany fallback |
+| iced_exwlshell is a young API, changes between versions | pin the version, an abstraction over surfaces, no popups |
+| driftwm is experimental, IPC will change | tolerant parser, `doctor` detects the version |
+| Blur: protocol unsupported or no rule | the client declares the region; fallback rule + `doctor` + snippet |
+| SNI watcher taken by another bar | `auto` hides the tray and says why; `force` deliberately duplicates |
+| Per-frame feed during pan/zoom | 30 Hz throttle + diff |
+| System fonts | fontdb + built-in fallback |
 | Album art / lyrics HTTP | timeout, cache, graceful empty state |
-| Kolizja `mod+1..4` z bookmarkami driftwm | shell nie nadpisuje; `doctor` pokazuje snippet i ostrzega |
+| `mod+1..4` collision with driftwm bookmarks | the shell does not override; `doctor` shows a snippet and warns |
 
-## 21. Decyzje pozostawione builderowi
+## 21. Decisions left to the builder
 
-- Dokładne stałe sprężyn i easingów.
-- Dobór ikon (Lucide) i ich mapa dla app_id.
-- Mikro-layout kart w System.
-- Czy `icons` w desktopach pokazuje ikony aplikacji, czy tylko kropki (default: dots).
-- Format cache lyrics (raw LRC vs sparsowane JSON).
-- Sposób liczenia pozycji menu tray (deterministyczny z szerokości configu).
+- Exact spring and easing constants.
+- Icon selection (Lucide) and its map for app_id.
+- Micro-layout of the System cards.
+- Whether `icons` in desktops shows app icons or only dots (default: dots).
+- Lyrics cache format (raw LRC vs parsed JSON).
+- How tray menu positions are computed (deterministic from the config width).

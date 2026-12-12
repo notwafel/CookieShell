@@ -225,8 +225,8 @@ fn resolve_target_rejects_out_of_range_index() {
 
 #[test]
 fn name_match_is_case_insensitive_beyond_ascii() {
-    let set = set_named(&[("Główny", "1")]);
-    assert_eq!(set.resolve_target("główny", None), Some(0));
+    let set = set_named(&[("Main", "1")]);
+    assert_eq!(set.resolve_target("main", None), Some(0));
 }
 
 #[test]

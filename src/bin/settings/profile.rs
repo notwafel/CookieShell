@@ -122,21 +122,21 @@ async fn pick_path() -> Result<String, String> {
             Ok(output) => output,
             // Only a missing binary falls through to the next picker.
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
-            Err(error) => return Err(format!("Nie można uruchomić {program}: {error}")),
+            Err(error) => return Err(format!("Cannot run {program}: {error}")),
         };
         return selection(output.status.success(), &output.stdout);
     }
-    Err("Nie znaleziono zenity ani kdialog — wpisz ścieżkę ręcznie.".to_owned())
+    Err("Neither zenity nor kdialog was found — type the path manually.".to_owned())
 }
 
 /// Interpret one picker run: a path, or a cancellation.
 fn selection(success: bool, stdout: &[u8]) -> Result<String, String> {
     if !success {
-        return Err("Anulowano wybór zdjęcia.".to_owned());
+        return Err("Photo selection cancelled.".to_owned());
     }
     let path = String::from_utf8_lossy(stdout).trim().to_owned();
     if path.is_empty() {
-        Err("Anulowano wybór zdjęcia.".to_owned())
+        Err("Photo selection cancelled.".to_owned())
     } else {
         Ok(path)
     }
@@ -149,17 +149,17 @@ fn selection(success: bool, stdout: &[u8]) -> Result<String, String> {
 /// failure never leaves a half-written file.
 pub fn apply_picture(source: &Path, home: &Path) -> Result<(), String> {
     if !source.is_file() {
-        return Err(format!("Nie ma pliku {}", source.display()));
+        return Err(format!("No such file: {}", source.display()));
     }
     let source = source
         .canonicalize()
-        .map_err(|error| format!("Nie można odczytać {}: {error}", source.display()))?;
+        .map_err(|error| format!("Cannot read {}: {error}", source.display()))?;
     let size = std::fs::metadata(&source)
-        .map_err(|error| format!("Nie można odczytać {}: {error}", source.display()))?
+        .map_err(|error| format!("Cannot read {}: {error}", source.display()))?
         .len();
     if size == 0 || size > MAX_FACE_BYTES {
         return Err(format!(
-            "Zdjęcie musi mieć od 1 bajta do 8 MiB: {}",
+            "The photo must be between 1 byte and 8 MiB: {}",
             source.display()
         ));
     }
@@ -180,10 +180,10 @@ fn copy_atomic(source: &Path, target: &Path) -> Result<(), String> {
     let temporary = crate::save::sibling(target, ".tmp");
     let result = (|| {
         std::fs::copy(source, &temporary)
-            .map_err(|error| format!("Nie można zapisać {}: {error}", target.display()))?;
+            .map_err(|error| format!("Cannot write {}: {error}", target.display()))?;
         set_readable(&temporary)?;
         std::fs::rename(&temporary, target)
-            .map_err(|error| format!("Nie można zapisać {}: {error}", target.display()))
+            .map_err(|error| format!("Cannot write {}: {error}", target.display()))
     })();
     if result.is_err() {
         let _ = std::fs::remove_file(&temporary);
@@ -195,7 +195,7 @@ fn copy_atomic(source: &Path, target: &Path) -> Result<(), String> {
 fn set_readable(path: &Path) -> Result<(), String> {
     use std::os::unix::fs::PermissionsExt;
     std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o644))
-        .map_err(|error| format!("Nie można ustawić uprawnień {}: {error}", path.display()))
+        .map_err(|error| format!("Cannot set permissions on {}: {error}", path.display()))
 }
 
 #[cfg(not(unix))]
@@ -215,7 +215,7 @@ pub fn modal<'a>(
         avatar(handle, user, 96.0, theme),
         text(user).size(22.0).color(theme.palette.fg),
         text(face).size(12.0).color(theme.palette.muted),
-        button(text("Zmień zdjęcie").size(14.0))
+        button(text("Change photo").size(14.0))
             .padding([8, 16])
             .style(design::primary_button(theme))
             .on_press(Message::ChangePicture),
@@ -225,7 +225,7 @@ pub fn modal<'a>(
 
     if state.manual {
         card = card.push(
-            text_input("Ścieżka do zdjęcia", &state.path_input)
+            text_input("Photo path", &state.path_input)
                 .on_input(Message::PictureInputChanged)
                 .style(design::input(theme))
                 .padding(10),

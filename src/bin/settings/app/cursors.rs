@@ -43,7 +43,7 @@ impl Settings {
         let result = cursors::apply(&self.home, &self.config.appearance.cursors.theme, size);
         self.cursors_error = result
             .err()
-            .map(|error| format!("Nie można zapisać env kursorów: {error}"));
+            .map(|error| format!("Cannot write the cursor environment: {error}"));
     }
 }
 

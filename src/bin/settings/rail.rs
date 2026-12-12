@@ -93,7 +93,7 @@ fn nav<'a>(
     };
     tooltip(
         button,
-        container(text(if target.enabled() { label } else { "Wkrótce" }).size(12.0)).padding(6),
+        container(text(if target.enabled() { label } else { "Soon" }).size(12.0)).padding(6),
         tooltip::Position::Right,
     )
     .into()

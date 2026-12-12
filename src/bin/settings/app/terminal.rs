@@ -49,7 +49,7 @@ impl Settings {
         let result = rc_block::remove_all(&self.home).and_then(|()| self.write_terminal());
         self.terminal_error = result
             .err()
-            .map(|error| format!("Nie można zapisać konfiguracji terminala: {error}"));
+            .map(|error| format!("Cannot save the terminal configuration: {error}"));
         self.mark_dirty();
     }
 
@@ -70,7 +70,7 @@ impl Settings {
         let result = self.write_terminal();
         self.terminal_error = result
             .err()
-            .map(|error| format!("Nie można zapisać konfiguracji terminala: {error}"));
+            .map(|error| format!("Cannot save the terminal configuration: {error}"));
     }
 
     /// Disabling removes every shell's init; enabling only writes the selected

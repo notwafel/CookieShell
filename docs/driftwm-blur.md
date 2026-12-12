@@ -1,29 +1,29 @@
-# Blur w CookieShell
+# Blur in CookieShell
 
-Shell rysuje półprzezroczyste tło (np. `bar.background = "#1c1c1ecc"`). Rozmycie pod spodem zapewnia kompozytor. Są dwie drogi; pierwsza nie wymaga ruszania configu driftwm.
+The shell draws a semi-transparent background (e.g. `bar.background = "#1c1c1ecc"`). The compositor provides the blur underneath. There are two paths; the first needs no driftwm config changes.
 
-## 1. Preferowana: `ext-background-effect-v1`
+## 1. Preferred: `ext-background-effect-v1`
 
-`iced_exwlshell` wystawia `BlurOption::FullRegion`, a CookieShell zgłasza przez `ext-background-effect-v1` całe powierzchnie pigułek i paneli. Kompozytor rozmywa całe te powierzchnie.
+`iced_exwlshell` exposes `BlurOption::FullRegion`, and CookieShell declares the entire pill and panel surfaces through `ext-background-effect-v1`. The compositor blurs those whole surfaces.
 
-Wymagania:
+Requirements:
 
-- driftwm z obsługą `ext-background-effect-v1` (klient sam deklaruje blur).
-- Powierzchnie warstwowe CookieShella: `cookieshell-bar`, `cookieshell-panel`, `cookieshell-menu` (scrim celowo bez blura).
+- driftwm with `ext-background-effect-v1` support (the client declares its own blur).
+- CookieShell layer surfaces: `cookieshell-bar`, `cookieshell-panel`, `cookieshell-menu` (the scrim deliberately has no blur).
 
-Globalne `[decorations] blur` w driftwm **nie** obejmuje layer surfaces. Blur musi przyjść z regionu klienta albo z window rule.
+Global `[decorations] blur` in driftwm does **not** cover layer surfaces. The blur must come from the client region or a window rule.
 
-Sprawdź, czy kompozytor wystawia protokół:
+Check whether the compositor exposes the protocol:
 
 ```sh
 wayland-info | grep -i background_effect
 ```
 
-Brak linii oznacza, że protokołu nie ma — użyj fallbacku z sekcji 2.
+A missing line means the protocol is absent — use the fallback from section 2.
 
-## 2. Fallback: window rule w driftwm
+## 2. Fallback: a window rule in driftwm
 
-Dopisz do `~/.config/driftwm/config.toml`:
+Add to `~/.config/driftwm/config.toml`:
 
 ```toml
 [[window_rules]]
@@ -39,26 +39,26 @@ app_id = "cookieshell-menu"
 blur   = true
 ```
 
-Reguła działa po `app_id`, czyli namespace powierzchni. Scrim (`cookieshell-scrim`) ma blur wyłączony świadomie — rozmywałby cały ekran.
+The rule matches by `app_id`, i.e. the surface namespace. The scrim (`cookieshell-scrim`) has blur disabled deliberately — it would blur the whole screen.
 
-Bez obu dróg shell nadal działa: tło jest płaskie, reszta (kolory, przezroczystość, animacje) bez zmian.
+Without either path the shell still works: the background is flat, everything else (colors, transparency, animations) is unchanged.
 
-## Weryfikacja
+## Verification
 
-1. Lista powierzchni i ich warstw:
+1. List of surfaces and their layers:
 
    ```sh
    driftwm msg state
    ```
 
-   W odpowiedzi JSON znajdź tablicę `layers` i upewnij się, że zawiera `cookieshell-bar`, `cookieshell-panel` i `cookieshell-menu` z warstwą `top`/`overlay`.
+   In the JSON reply find the `layers` array and make sure it contains `cookieshell-bar`, `cookieshell-panel` and `cookieshell-menu` on the `top`/`overlay` layer.
 
-2. Reguła blur w configu driftwm:
+2. Blur rule in the driftwm config:
 
    ```sh
    cookieshell doctor
    ```
 
-   Linia `blur` pokazuje `ok` z nazwą pliku, gdy reguła `blur = true` istnieje. Brak reguły to `warn` z informacją, że blur idzie przez `ext-background-effect-v1` — to nie błąd, dopóki protokół jest dostępny.
+   The `blur` line shows `ok` with the file name when a `blur = true` rule exists. A missing rule is a `warn` saying the blur goes through `ext-background-effect-v1` — that is not an error as long as the protocol is available.
 
-3. Wizualnie: otwórz panel (`cookieshell msg toggle-island`) nad kolorowym tłem. Brak rozmycia przy działającej regule zwykle oznacza, że protokół i reguła dotyczą różnych `app_id` — porównaj namespace z `driftwm msg state` z wpisem w configu.
+3. Visually: open the panel (`cookieshell msg toggle-island`) over a colorful background. No blur with a working rule usually means the protocol and the rule target different `app_id`s — compare the namespace from `driftwm msg state` with the config entry.
