@@ -108,9 +108,20 @@ impl Client {
         let devices: Vec<OwnedObjectPath> = self.nm.get_property("Devices").await?;
         let mut entries = Vec::with_capacity(devices.len());
         for device in devices {
-            let proxy = Proxy::new(conn, NM, device.as_str(), DEVICE).await?;
-            let kind: u32 = proxy.get_property("DeviceType").await?;
-            let active: OwnedObjectPath = proxy.get_property("ActiveConnection").await?;
+            // A device unplugged between `Devices` and this read must not take
+            // the whole poll down; skip it and let the next poll see it gone.
+            let Ok(proxy) = Proxy::new(conn, NM, device.as_str(), DEVICE).await else {
+                continue;
+            };
+            let Ok(kind) = proxy.get_property::<u32>("DeviceType").await else {
+                continue;
+            };
+            let Ok(active) = proxy
+                .get_property::<OwnedObjectPath>("ActiveConnection")
+                .await
+            else {
+                continue;
+            };
             entries.push((device, kind, active));
         }
         let triples: Vec<(&str, u32, &str)> = entries
