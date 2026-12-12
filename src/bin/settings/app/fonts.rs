@@ -3,7 +3,8 @@
 use iced::Task;
 
 use cookieshell::config::Fonts as ConfigFonts;
-use cookieshell::theme::FontKind;
+use cookieshell::fonts::Fallback;
+use cookieshell::theme::{FontKind, Fonts as ThemeFonts};
 
 use super::Settings;
 use crate::font_picker::FontPickerState;
@@ -15,30 +16,52 @@ use crate::pages::fonts::FontToggle;
 #[derive(Debug, Clone)]
 pub struct FontsState {
     pub families: Vec<String>,
-    pub fallback: bool,
+    pub fallback: Fallback,
     pub loaded: bool,
+    /// A catalog load is in flight, so a second one is not spawned.
+    pub loading: bool,
+    /// Size last written to disk, to skip no-op commits.
+    pub committed_size: u32,
 }
 
 impl FontsState {
-    pub fn fallback(fonts: &ConfigFonts) -> Self {
+    pub fn fallback(fonts: &ThemeFonts, size: u32) -> Self {
         Self {
-            families: crate::fonts::fallback_families(&current_families(fonts)),
-            fallback: true,
+            families: cookieshell::fonts::fallback_families(&current_families(fonts)),
+            fallback: Fallback::Missing,
             loaded: false,
+            loading: false,
+            committed_size: size,
         }
+    }
+
+    /// One-line note when `fc-list` could not provide the list.
+    pub fn fallback_note(&self) -> Option<&'static str> {
+        if !self.loaded {
+            return None;
+        }
+        match self.fallback {
+            Fallback::None => None,
+            Fallback::Missing => Some("fc-list unavailable; showing defaults"),
+            Fallback::Empty => Some("fc-list found no fonts; showing defaults"),
+        }
+    }
+
+    /// Note when rounded letters are on but no rounded family is installed.
+    pub fn rounded_note(&self, rounded_letters: bool) -> Option<&'static str> {
+        (self.loaded
+            && rounded_letters
+            && cookieshell::fonts::rounded_family(&self.families).is_none())
+        .then_some("No rounded family installed")
     }
 }
 
-/// The six configured picks, for the fallback list.
-fn current_families(fonts: &ConfigFonts) -> Vec<String> {
-    vec![
-        fonts.titles.clone(),
-        fonts.text.clone(),
-        fonts.descriptions.clone(),
-        fonts.numbers.clone(),
-        fonts.monospace.clone(),
-        fonts.icons.clone(),
-    ]
+/// The six configured picks, in `FontKind::ALL` order.
+fn current_families(fonts: &ThemeFonts) -> Vec<String> {
+    FontKind::ALL
+        .iter()
+        .map(|kind| kind.family(fonts).to_owned())
+        .collect()
 }
 
 impl Settings {
@@ -50,7 +73,7 @@ impl Settings {
                 Task::none()
             }
             Message::CommitFontSize => {
-                self.mark_dirty();
+                self.commit_font_size();
                 Task::none()
             }
             Message::FontsToggle(toggle, value) => {
@@ -76,12 +99,12 @@ impl Settings {
                 Task::none()
             }
             Message::ResetFonts => {
-                self.config.appearance.fonts = ConfigFonts::default();
-                self.mark_dirty();
+                self.reset_fonts();
                 Task::none()
             }
             Message::FontsLoaded => {
                 self.apply_catalog();
+                self.fonts.loading = false;
                 Task::none()
             }
             _ => Task::none(),
@@ -106,15 +129,18 @@ impl Settings {
     }
 
     fn load_fonts(&mut self) -> Task<Message> {
-        if self.fonts.loaded {
+        if self.fonts.loaded || self.fonts.loading {
             return Task::none();
         }
-        let current = current_families(&self.config.appearance.fonts);
-        Task::perform(crate::fonts::catalog(current), |_| Message::FontsLoaded)
+        self.fonts.loading = true;
+        let current = current_families(&self.theme.fonts);
+        Task::perform(cookieshell::fonts::catalog(current), |_| {
+            Message::FontsLoaded
+        })
     }
 
     fn apply_catalog(&mut self) {
-        if let Some(catalog) = crate::fonts::cached() {
+        if let Some(catalog) = cookieshell::fonts::cached() {
             self.fonts.families = catalog.families.clone();
             self.fonts.fallback = catalog.fallback;
             self.fonts.loaded = true;
@@ -131,12 +157,38 @@ impl Settings {
         self.refresh_theme();
     }
 
-    fn set_font_toggle(&mut self, toggle: FontToggle, value: bool) {
-        let fonts = &mut self.config.appearance.fonts;
-        match toggle {
-            FontToggle::EmphasizedHeadings => fonts.emphasized_headings = value,
-            FontToggle::RoundedLetters => fonts.rounded_letters = value,
+    /// Persist the previewed size; a release without a change writes nothing.
+    fn commit_font_size(&mut self) {
+        let size = self.config.appearance.fonts.size_percent;
+        if size == self.fonts.committed_size {
+            return;
         }
+        self.fonts.committed_size = size;
+        self.mark_dirty();
+    }
+
+    fn set_font_toggle(&mut self, toggle: FontToggle, value: bool) {
+        {
+            let fonts = &mut self.config.appearance.fonts;
+            let slot = match toggle {
+                FontToggle::EmphasizedHeadings => &mut fonts.emphasized_headings,
+                FontToggle::RoundedLetters => &mut fonts.rounded_letters,
+            };
+            if *slot == value {
+                return;
+            }
+            *slot = value;
+        }
+        self.mark_dirty();
+    }
+
+    fn reset_fonts(&mut self) {
+        let defaults = ConfigFonts::default();
+        if self.config.appearance.fonts == defaults {
+            return;
+        }
+        self.config.appearance.fonts = defaults;
+        self.fonts.committed_size = self.config.appearance.fonts.size_percent;
         self.mark_dirty();
     }
 
@@ -144,14 +196,20 @@ impl Settings {
         let Some(picker) = self.font_picker.take() else {
             return;
         };
-        let fonts = &mut self.config.appearance.fonts;
-        match picker.kind {
-            FontKind::Title => fonts.titles = family,
-            FontKind::Text => fonts.text = family,
-            FontKind::Description => fonts.descriptions = family,
-            FontKind::Number => fonts.numbers = family,
-            FontKind::Monospace => fonts.monospace = family,
-            FontKind::Icon => fonts.icons = family,
+        {
+            let fonts = &mut self.config.appearance.fonts;
+            let slot = match picker.kind {
+                FontKind::Title => &mut fonts.titles,
+                FontKind::Text => &mut fonts.text,
+                FontKind::Description => &mut fonts.descriptions,
+                FontKind::Number => &mut fonts.numbers,
+                FontKind::Monospace => &mut fonts.monospace,
+                FontKind::Icon => &mut fonts.icons,
+            };
+            if *slot == family {
+                return;
+            }
+            *slot = family;
         }
         self.mark_dirty();
     }

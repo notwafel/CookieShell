@@ -16,6 +16,7 @@ impl Settings {
             layers = layers.push(font_picker::modal(
                 picker,
                 &self.fonts.families,
+                picker.kind.family(&self.theme.fonts),
                 &self.theme,
             ));
         }

@@ -1,5 +1,6 @@
 //! Font kinds, family lookup and the `'static` interner iced needs.
 
+use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
 
 use iced::Font;
@@ -29,6 +30,18 @@ impl FontKind {
         Self::Icon,
     ];
 
+    /// Row label shared by the page and the picker.
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Title => "Titles",
+            Self::Text => "Text",
+            Self::Description => "Descriptions",
+            Self::Number => "Numbers",
+            Self::Monospace => "Monospace",
+            Self::Icon => "Icon font",
+        }
+    }
+
     /// The family configured for this kind.
     pub fn family(self, fonts: &Fonts) -> &str {
         match self {
@@ -44,17 +57,17 @@ impl FontKind {
 
 /// iced wants `&'static str`; intern each family name once per process.
 fn intern(name: &str) -> &'static str {
-    static NAMES: OnceLock<Mutex<Vec<&'static str>>> = OnceLock::new();
-    let names = NAMES.get_or_init(|| Mutex::new(Vec::new()));
+    static NAMES: OnceLock<Mutex<HashMap<String, &'static str>>> = OnceLock::new();
+    let names = NAMES.get_or_init(|| Mutex::new(HashMap::new()));
     let mut names = match names.lock() {
         Ok(names) => names,
         Err(poisoned) => poisoned.into_inner(),
     };
-    if let Some(existing) = names.iter().copied().find(|known| *known == name) {
+    if let Some(existing) = names.get(name) {
         return existing;
     }
     let leaked: &'static str = Box::leak(name.to_owned().into_boxed_str());
-    names.push(leaked);
+    names.insert(name.to_owned(), leaked);
     leaked
 }
 

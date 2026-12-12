@@ -9,7 +9,6 @@
 mod app;
 mod design;
 mod font_picker;
-mod fonts;
 mod home;
 mod message;
 mod pages;

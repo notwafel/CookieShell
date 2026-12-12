@@ -69,7 +69,7 @@ impl Settings {
             .unwrap_or_else(|| "user".to_owned());
         let avatar = read_face(&home);
         Self {
-            fonts: FontsState::fallback(&config.appearance.fonts),
+            fonts: FontsState::fallback(&theme.fonts, config.appearance.fonts.size_percent),
             config,
             theme,
             page: Page::default(),

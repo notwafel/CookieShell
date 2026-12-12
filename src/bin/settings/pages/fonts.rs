@@ -1,7 +1,7 @@
 //! Appearance > Fonts: text scale, switches and the six family pickers.
 
 use iced::font::Weight;
-use iced::widget::{button, column, container, row, slider, text, toggler};
+use iced::widget::{button, column, container, row, scrollable, slider, text, toggler};
 use iced::{Alignment, Element, Length};
 
 use cookieshell::theme::{FontKind, Theme, font_for};
@@ -18,10 +18,9 @@ pub enum FontToggle {
     RoundedLetters,
 }
 
-/// One picker row: kind, labels, sample text and its size.
+/// One picker row: kind, description, sample text and its base size.
 struct Row {
     kind: FontKind,
-    label: &'static str,
     description: &'static str,
     preview: &'static str,
     size: f32,
@@ -30,49 +29,43 @@ struct Row {
 const ROWS: [Row; 6] = [
     Row {
         kind: FontKind::Title,
-        label: "Titles",
         description: "Headlines and buttons",
         preview: "Make it yours",
         size: 22.0,
     },
     Row {
         kind: FontKind::Text,
-        label: "Text",
         description: "Every other label",
         preview: "The quick brown fox jumps over the lazy dog",
         size: 15.0,
     },
     Row {
         kind: FontKind::Description,
-        label: "Descriptions",
         description: "Secondary, quieter text",
         preview: "Lower is more see-through. Blur sits behind it.",
         size: 13.0,
     },
     Row {
         kind: FontKind::Number,
-        label: "Numbers",
         description: "Clock, battery and stats",
         preview: "12:45 · 98% · 3.14",
         size: 15.0,
     },
     Row {
         kind: FontKind::Monospace,
-        label: "Monospace",
         description: "Terminal and code",
         preview: "~/cookieshell $ msg reload",
         size: 14.0,
     },
     Row {
         kind: FontKind::Icon,
-        label: "Icon font",
         description: "Glyphs and symbols",
         preview: "",
         size: 16.0,
     },
 ];
 
-/// Row icons, in the same order as [`ROWS`].
+/// Row icons, in `FontKind::ALL` order.
 const ICONS: [&[u8]; 6] = [
     include_bytes!("../../../../assets/icons/home.svg"),
     include_bytes!("../../../../assets/icons/appearance.svg"),
@@ -85,16 +78,18 @@ const ICONS: [&[u8]; 6] = [
 pub fn view<'a>(state: &'a Settings) -> Element<'a, Message> {
     let theme = &state.theme;
     let mut header = column![
-        text("Text").size(30.0).color(theme.palette.fg),
+        text("Text")
+            .size(theme.text_size(30.0))
+            .color(theme.palette.fg),
         text("Size and weight of every label in Settings.")
-            .size(13.0)
+            .size(theme.text_size(13.0))
             .color(theme.palette.muted),
     ]
     .spacing(6);
-    if state.fonts.loaded && state.fonts.fallback {
+    if let Some(note) = state.fonts.fallback_note() {
         header = header.push(
-            text("fc-list unavailable; showing defaults")
-                .size(11.0)
+            text(note)
+                .size(theme.text_size(11.0))
                 .color(theme.palette.muted),
         );
     }
@@ -104,12 +99,17 @@ pub fn view<'a>(state: &'a Settings) -> Element<'a, Message> {
         rows = rows.push(font_row(state, row));
     }
 
-    let reset = button(text("Reset fonts").size(13.0).color(theme.palette.fg))
-        .padding([8, 14])
-        .style(design::rail_button(theme, false))
-        .on_press(Message::ResetFonts);
+    let reset = button(
+        text("Reset fonts")
+            .size(theme.text_size(13.0))
+            .color(theme.palette.fg),
+    )
+    .padding([8, 14])
+    .style(design::rail_button(theme, false))
+    .on_press(Message::ResetFonts);
 
-    container(column![header, size_card(state), design::card(rows, theme), reset].spacing(22))
+    let content = column![header, size_card(state), design::card(rows, theme), reset].spacing(22);
+    container(scrollable(content).height(Length::Fill))
         .width(Length::Fill)
         .height(Length::Fill)
         .into()
@@ -121,15 +121,17 @@ fn size_card<'a>(state: &'a Settings) -> Element<'a, Message> {
     let percent = state.config.appearance.fonts.size_percent;
     let slider_row = row![
         column![
-            text("Text size").size(14.0).color(theme.palette.fg),
+            text("Text size")
+                .size(theme.text_size(14.0))
+                .color(theme.palette.fg),
             text("Every label scales with this.")
-                .size(11.0)
+                .size(theme.text_size(11.0))
                 .color(theme.palette.muted),
         ]
         .spacing(2)
         .width(Length::Fill),
         text(format!("{percent}%"))
-            .size(14.0)
+            .size(theme.text_size(14.0))
             .color(theme.palette.fg),
         slider(80.0..=140.0, percent as f32, Message::FontsSizeChanged)
             .step(5.0_f32)
@@ -154,12 +156,13 @@ fn size_card<'a>(state: &'a Settings) -> Element<'a, Message> {
         FontToggle::RoundedLetters,
         theme,
     ));
-    if state.config.appearance.fonts.rounded_letters
-        && crate::fonts::rounded_family(&state.fonts.families).is_none()
+    if let Some(note) = state
+        .fonts
+        .rounded_note(state.config.appearance.fonts.rounded_letters)
     {
         body = body.push(
-            text("No rounded family installed")
-                .size(11.0)
+            text(note)
+                .size(theme.text_size(11.0))
                 .color(theme.palette.danger),
         );
     }
@@ -175,14 +178,18 @@ fn toggle_row<'a>(
 ) -> Element<'a, Message> {
     row![
         column![
-            text(label).size(14.0).color(theme.palette.fg),
-            text(description).size(11.0).color(theme.palette.muted),
+            text(label)
+                .size(theme.text_size(14.0))
+                .color(theme.palette.fg),
+            text(description)
+                .size(theme.text_size(11.0))
+                .color(theme.palette.muted),
         ]
         .spacing(2)
         .width(Length::Fill),
         toggler(checked)
             .on_toggle(move |value| Message::FontsToggle(toggle, value))
-            .text_size(14.0),
+            .text_size(theme.text_size(14.0)),
     ]
     .spacing(16)
     .align_y(Alignment::Center)
@@ -194,18 +201,30 @@ fn font_row<'a>(state: &'a Settings, row: &'a Row) -> Element<'a, Message> {
     let theme = &state.theme;
     let family = row.kind.family(&theme.fonts).to_owned();
     row![
-        icon::icon(icon_bytes(row.kind), 18.0, theme.palette.muted),
+        icon::icon(
+            icon_bytes(row.kind),
+            theme.text_size(18.0),
+            theme.palette.muted
+        ),
         column![
-            text(row.label).size(14.0).color(theme.palette.fg),
-            text(row.description).size(11.0).color(theme.palette.muted),
+            text(row.kind.label())
+                .size(theme.text_size(14.0))
+                .color(theme.palette.fg),
+            text(row.description)
+                .size(theme.text_size(11.0))
+                .color(theme.palette.muted),
         ]
         .spacing(2)
         .width(170),
         container(preview(state, row)).width(Length::Fill),
-        button(text(family).size(12.0).color(theme.palette.fg))
-            .padding([6, 12])
-            .style(design::rail_button(theme, false))
-            .on_press(Message::OpenFontPicker(row.kind)),
+        button(
+            text(family)
+                .size(theme.text_size(12.0))
+                .color(theme.palette.fg)
+        )
+        .padding([6, 12])
+        .style(design::rail_button(theme, false))
+        .on_press(Message::OpenFontPicker(row.kind)),
     ]
     .spacing(14)
     .align_y(Alignment::Center)
@@ -213,14 +232,10 @@ fn font_row<'a>(state: &'a Settings, row: &'a Row) -> Element<'a, Message> {
 }
 
 fn icon_bytes(kind: FontKind) -> &'static [u8] {
-    let index = match kind {
-        FontKind::Title => 0,
-        FontKind::Text => 1,
-        FontKind::Description => 2,
-        FontKind::Number => 3,
-        FontKind::Monospace => 4,
-        FontKind::Icon => 5,
-    };
+    let index = FontKind::ALL
+        .iter()
+        .position(|known| *known == kind)
+        .unwrap_or_default();
     ICONS[index]
 }
 
@@ -247,12 +262,14 @@ fn preview<'a>(state: &'a Settings, row: &Row) -> Element<'a, Message> {
 fn icon_preview<'a>(state: &'a Settings) -> Element<'a, Message> {
     let color = state.theme.palette.fg;
     let font = font_for(&state.theme.fonts.icons, Weight::Normal);
+    let icon_size = state.theme.text_size(18.0);
+    let glyph_size = state.theme.text_size(16.0);
     let mut preview = row![].spacing(10).align_y(Alignment::Center);
     for bytes in ICONS[..4].iter().copied() {
-        preview = preview.push(icon::icon(bytes, 18.0, color));
+        preview = preview.push(icon::icon(bytes, icon_size, color));
     }
     for glyph in ["☀", "★", "☾"] {
-        preview = preview.push(text(glyph).size(16.0).font(font).color(color));
+        preview = preview.push(text(glyph).size(glyph_size).font(font).color(color));
     }
     preview.into()
 }
@@ -262,5 +279,5 @@ fn rounded(state: &Settings, kind: FontKind) -> Option<&str> {
     if !state.theme.fonts.rounded_letters || matches!(kind, FontKind::Monospace | FontKind::Icon) {
         return None;
     }
-    crate::fonts::rounded_family(&state.fonts.families)
+    cookieshell::fonts::rounded_family(&state.fonts.families)
 }

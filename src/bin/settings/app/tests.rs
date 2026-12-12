@@ -1,6 +1,7 @@
 //! Settings state: palette selection, the dynamic cache and the theme rebuild.
 
 use super::*;
+use cookieshell::fonts::Fallback;
 use cookieshell::theme::{FontKind, palette, parse_color};
 
 use crate::pages::fonts::FontToggle;
@@ -126,6 +127,22 @@ fn committing_the_text_size_marks_the_config_dirty() {
 }
 
 #[test]
+fn committing_an_unchanged_size_does_not_mark_dirty() {
+    let mut settings = settings(palette::DEFAULT_NAME);
+    let _ = settings.update(Message::CommitFontSize);
+    assert!(!settings.save.dirty);
+}
+
+#[test]
+fn opening_the_picker_marks_the_load_in_flight() {
+    let mut settings = settings(palette::DEFAULT_NAME);
+    let _ = settings.update(Message::OpenFontPicker(FontKind::Text));
+    assert!(settings.fonts.loading);
+    let _ = settings.update(Message::FontsLoaded);
+    assert!(!settings.fonts.loading);
+}
+
+#[test]
 fn toggling_rounded_letters_saves_the_preference() {
     let mut settings = settings(palette::DEFAULT_NAME);
     let _ = settings.update(Message::FontsToggle(FontToggle::RoundedLetters, true));
@@ -145,6 +162,84 @@ fn picking_a_family_writes_the_row_and_closes_the_picker() {
     assert_eq!(settings.config.appearance.fonts.titles, "Fira Sans");
     assert!(settings.font_picker.is_none());
     assert!(settings.save.dirty);
+}
+
+#[test]
+fn picking_the_current_family_closes_without_a_save() {
+    let mut settings = settings(palette::DEFAULT_NAME);
+    let _ = settings.update(Message::OpenFontPicker(FontKind::Title));
+    let _ = settings.update(Message::FontPicked("Inter".to_owned()));
+    assert!(settings.font_picker.is_none());
+    assert!(!settings.save.dirty);
+}
+
+#[test]
+fn resetting_unchanged_fonts_does_not_mark_dirty() {
+    let mut settings = settings(palette::DEFAULT_NAME);
+    let _ = settings.update(Message::ResetFonts);
+    assert!(!settings.save.dirty);
+}
+
+#[test]
+fn fallback_notes_wait_for_the_load() {
+    let missing = FontsState {
+        families: vec!["Inter".to_owned()],
+        fallback: Fallback::Missing,
+        loaded: false,
+        loading: false,
+        committed_size: 100,
+    };
+    assert_eq!(missing.fallback_note(), None, "not loaded yet");
+
+    let loaded = FontsState {
+        loaded: true,
+        ..missing.clone()
+    };
+    assert_eq!(
+        loaded.fallback_note(),
+        Some("fc-list unavailable; showing defaults")
+    );
+    let empty = FontsState {
+        fallback: Fallback::Empty,
+        ..loaded.clone()
+    };
+    assert_eq!(
+        empty.fallback_note(),
+        Some("fc-list found no fonts; showing defaults")
+    );
+    let real = FontsState {
+        fallback: Fallback::None,
+        ..empty
+    };
+    assert_eq!(real.fallback_note(), None);
+}
+
+#[test]
+fn rounded_note_waits_for_the_load_and_a_rounded_face() {
+    let base = FontsState {
+        families: vec!["Arial".to_owned()],
+        fallback: Fallback::None,
+        loaded: false,
+        loading: false,
+        committed_size: 100,
+    };
+    assert_eq!(base.rounded_note(true), None, "not loaded yet");
+
+    let loaded = FontsState {
+        loaded: true,
+        ..base
+    };
+    assert_eq!(
+        loaded.rounded_note(true),
+        Some("No rounded family installed")
+    );
+    assert_eq!(loaded.rounded_note(false), None, "switch off");
+
+    let rounded = FontsState {
+        families: vec!["Quicksand".to_owned()],
+        ..loaded
+    };
+    assert_eq!(rounded.rounded_note(true), None);
 }
 
 #[test]

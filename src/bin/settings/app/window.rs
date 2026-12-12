@@ -51,6 +51,7 @@ impl Settings {
         match save::save(&self.config, &config::path(), &mut self.save) {
             Ok(normalized) => {
                 self.config = normalized;
+                self.fonts.committed_size = self.config.appearance.fonts.size_percent;
                 None
             }
             Err(error) => Some(format!("Nie zapisano configu: {error}")),
@@ -75,6 +76,7 @@ impl Settings {
         match save::save(&self.config, &config::path(), &mut self.save) {
             Ok(normalized) => {
                 self.config = normalized;
+                self.fonts.committed_size = self.config.appearance.fonts.size_percent;
                 self.footer = None;
             }
             Err(error) => {
