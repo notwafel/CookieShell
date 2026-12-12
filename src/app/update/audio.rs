@@ -79,10 +79,12 @@ pub fn flush_volume_step(app: &mut App) -> Task<Message> {
     if !audio::step_allowed(app.last_volume_step, now) {
         return Task::none();
     }
+    // Clear before bailing: without a volume there is nothing to apply, and a
+    // pending count would keep the 40 ms flush stream alive forever.
+    app.pending_volume_steps = 0;
     let Some(current) = current_volume(app) else {
         return Task::none();
     };
-    app.pending_volume_steps = 0;
     app.last_volume_step = Some(now);
     let delta = pending.saturating_mul(i16::from(app.cfg.modules.audio.step));
     let next = audio::step_volume_amount(current, delta);

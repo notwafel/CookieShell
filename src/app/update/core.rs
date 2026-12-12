@@ -64,9 +64,7 @@ pub fn tick(app: &mut App) -> Task<Message> {
         (true, Some(id)) => Task::done(Message::RedrawWindow(id)),
         _ => Task::none(),
     };
-    // Wheel steps coalesced inside the 40 ms window land on the next tick.
-    let volume = super::audio::flush_volume_step(app);
-    Task::batch([redraw, reopen_bar(app), menu_redraw, volume])
+    Task::batch([redraw, reopen_bar(app), menu_redraw])
 }
 
 pub fn event(_app: &mut App, event: iced::Event) -> Task<Message> {
