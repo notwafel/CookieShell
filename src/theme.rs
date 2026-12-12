@@ -1,10 +1,15 @@
 //! Theme derived from config: parsed colors plus text and layout metrics.
 
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use iced::Color;
 
 use crate::config::{Bar, Config};
 
 pub mod palette;
+
+/// Warn about an unknown palette once, not on every theme rebuild.
+static UNKNOWN_PALETTE_WARNED: AtomicBool = AtomicBool::new(false);
 
 /// Parse `#rgb`, `#rrggbb` or `#rrggbbaa`; anything else is `None`.
 pub fn parse_color(value: &str) -> Option<Color> {
@@ -211,17 +216,17 @@ impl Theme {
             wavy_progress: appearance.components.wavy_progress,
             progress_thickness: appearance.components.progress_thickness.clamp(1, 12) as f32,
             window_style: WindowStyle {
-                border: windows.border as f32,
-                corner_radius: windows.corner_radius as f32,
+                border: windows.border.min(8) as f32,
+                corner_radius: windows.corner_radius.min(32) as f32,
                 shadows: windows.shadows,
-                shadow_thickness: windows.shadow_thickness as f32,
+                shadow_thickness: windows.shadow_thickness.min(32) as f32,
                 shadow_intensity: windows.shadow_intensity.clamp(0, 100) as f32,
                 shell_shadows: windows.shell_shadows,
                 shell_bar: windows.shell_bar,
                 shell_panels: windows.shell_panels,
                 shell_widgets: windows.shell_widgets,
                 shell_notifications: windows.shell_notifications,
-                shell_thickness: windows.shell_thickness as f32,
+                shell_thickness: windows.shell_thickness.min(32) as f32,
                 shell_intensity: windows.shell_intensity.clamp(0, 100) as f32,
             },
         }
@@ -238,7 +243,11 @@ fn named_palette(config: &Config) -> Option<palette::Named> {
     {
         return None;
     }
-    palette::get(name)
+    let found = palette::get(name);
+    if found.is_none() && !UNKNOWN_PALETTE_WARNED.swap(true, Ordering::Relaxed) {
+        tracing::warn!(palette = name, "unknown palette; keeping [bar] colors");
+    }
+    found
 }
 
 /// Clamp a finite value into `min..=max`; a non-finite value becomes `fallback`.

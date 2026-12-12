@@ -154,6 +154,8 @@ impl Config {
         appearance.components.progress_thickness =
             appearance.components.progress_thickness.clamp(1, 12);
         appearance.cursors.size = appearance.cursors.size.clamp(16, 48);
+        appearance.windows.border = appearance.windows.border.min(8);
+        appearance.windows.corner_radius = appearance.windows.corner_radius.min(32);
         appearance.windows.shadow_intensity = appearance.windows.shadow_intensity.clamp(0, 100);
         appearance.windows.shell_intensity = appearance.windows.shell_intensity.clamp(0, 100);
         appearance.windows.shadow_thickness = appearance.windows.shadow_thickness.min(64);

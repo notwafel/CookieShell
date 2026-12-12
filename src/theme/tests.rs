@@ -120,6 +120,27 @@ fn appearance_fields_reach_the_theme() {
 }
 
 #[test]
+fn window_style_values_are_clamped() {
+    let mut config = Config::default();
+    config.appearance.windows.border = 99;
+    config.appearance.windows.corner_radius = 99;
+    config.appearance.windows.shadow_thickness = 99;
+    config.appearance.windows.shell_thickness = 99;
+    config.appearance.windows.shadow_intensity = 400;
+    config.appearance.windows.shell_intensity = -5;
+    config.appearance.shapes.corners = f32::NAN;
+
+    let theme = Theme::from_config(&config);
+    assert_eq!(theme.window_style.border, 8.0);
+    assert_eq!(theme.window_style.corner_radius, 32.0);
+    assert_eq!(theme.window_style.shadow_thickness, 32.0);
+    assert_eq!(theme.window_style.shell_thickness, 32.0);
+    assert_eq!(theme.window_style.shadow_intensity, 100.0);
+    assert_eq!(theme.window_style.shell_intensity, 0.0);
+    assert_eq!(theme.corners, 1.0);
+}
+
+#[test]
 fn appearance_values_are_clamped_in_the_theme_too() {
     let mut config = Config::default();
     config.appearance.fonts.size_percent = 500;

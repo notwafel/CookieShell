@@ -35,21 +35,25 @@ pub fn should_save(now: Instant, last_edit: Instant, dirty: bool) -> bool {
     dirty && now.saturating_duration_since(last_edit) >= SAVE_DELAY
 }
 
+/// Whether closing the window must save before exiting.
+pub fn should_flush_on_close(state: &SaveState) -> bool {
+    state.dirty
+}
+
 /// Validate, serialize, write `<config>.tmp`, rename over the config.
 ///
-/// The first successful save of a session copies the old file to
-/// `<config>.bak` first; a failed save keeps `dirty` set.
-pub fn save(config: &Config, path: &Path, state: &mut SaveState) -> Result<(), String> {
+/// The first save of a session copies the existing file to `<config>.bak`
+/// first; a failed save keeps `dirty` set. Returns the normalized config that
+/// was written, so the caller's state matches the file.
+pub fn save(config: &Config, path: &Path, state: &mut SaveState) -> Result<Config, String> {
     let normalized = config.normalized();
     let text = toml::to_string_pretty(&normalized)
         .map_err(|error| format!("cannot encode config: {error}"))?;
 
-    if !state.backed_up {
-        if path.exists() {
-            let backup = sibling(path, ".bak");
-            fs::copy(path, &backup)
-                .map_err(|error| format!("cannot back up {}: {error}", path.display()))?;
-        }
+    if !state.backed_up && path.exists() {
+        let backup = sibling(path, ".bak");
+        fs::copy(path, &backup)
+            .map_err(|error| format!("cannot back up {}: {error}", path.display()))?;
         state.backed_up = true;
     }
 
@@ -69,7 +73,7 @@ pub fn save(config: &Config, path: &Path, state: &mut SaveState) -> Result<(), S
         format!("cannot replace {}: {error}", path.display())
     })?;
     state.dirty = false;
-    Ok(())
+    Ok(normalized)
 }
 
 /// `<path><suffix>`, e.g. `config.toml.tmp`.
@@ -93,6 +97,14 @@ mod tests {
         ));
         assert!(should_save(start + Duration::from_millis(400), start, true));
         assert!(!should_save(start + Duration::from_secs(2), start, false));
+    }
+
+    #[test]
+    fn a_dirty_state_flushes_on_close() {
+        let mut state = SaveState::default();
+        assert!(!should_flush_on_close(&state));
+        state.dirty = true;
+        assert!(should_flush_on_close(&state));
     }
 
     #[test]
@@ -138,7 +150,7 @@ mod tests {
         save(&Config::default(), &path, &mut state).unwrap();
         assert!(path.exists());
         assert!(!sibling(&path, ".bak").exists());
-        assert!(state.backed_up);
+        assert!(!state.backed_up);
     }
 
     #[test]

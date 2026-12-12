@@ -12,6 +12,8 @@ use crate::message::Message;
 
 /// Avatar file in the home directory.
 pub const FACE: &str = ".face";
+/// Largest avatar accepted, so a huge file cannot stall the UI.
+pub const MAX_FACE_BYTES: u64 = 8 * 1024 * 1024;
 
 /// State of the open modal.
 #[derive(Debug, Clone, Default)]
@@ -35,11 +37,27 @@ pub fn home_dir() -> PathBuf {
         .unwrap_or_else(|| PathBuf::from("."))
 }
 
+/// Expand a leading `~/` against `home`; every other path is kept as typed.
+pub fn expand_tilde(path: &str, home: &Path) -> PathBuf {
+    match path.strip_prefix("~/") {
+        Some(rest) => home.join(rest),
+        None => PathBuf::from(path),
+    }
+}
+
 /// The avatar image, read into memory so a replaced file shows up at once.
+///
+/// A missing, oversized or undecodable file yields `None`, so the caller falls
+/// back to initials instead of rendering a blank square.
 pub fn read_face(home: &Path) -> Option<iced::widget::image::Handle> {
-    std::fs::read(face_path(home))
-        .ok()
-        .map(iced::widget::image::Handle::from_bytes)
+    let path = face_path(home);
+    let size = std::fs::metadata(&path).ok()?.len();
+    if size == 0 || size > MAX_FACE_BYTES {
+        return None;
+    }
+    let bytes = std::fs::read(&path).ok()?;
+    ::image::load_from_memory(&bytes).ok()?;
+    Some(iced::widget::image::Handle::from_bytes(bytes))
 }
 
 /// Up to two uppercase initials; `?` when the name has no letters.
@@ -100,48 +118,81 @@ async fn pick_path() -> Result<String, String> {
             "zenity",
             &[
                 "--file-selection",
-                "--file-filter=Images | *.png *.jpg *.jpeg *.webp",
+                "--file-filter=Images | *.png *.jpg *.jpeg",
             ],
         ),
         (
             "kdialog",
-            &[
-                "--getopenfilename",
-                ".",
-                "Images (*.png *.jpg *.jpeg *.webp)",
-            ],
+            &["--getopenfilename", ".", "Images (*.png *.jpg *.jpeg)"],
         ),
     ];
     for (program, args) in dialogs {
-        let Ok(output) = tokio::process::Command::new(program)
+        let output = match tokio::process::Command::new(program)
             .args(args)
             .output()
             .await
-        else {
-            continue;
+        {
+            Ok(output) => output,
+            // Only a missing binary falls through to the next picker.
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(error) => return Err(format!("Nie można uruchomić {program}: {error}")),
         };
-        if output.status.success() {
-            let path = String::from_utf8_lossy(&output.stdout).trim().to_owned();
-            if !path.is_empty() {
-                return Ok(path);
-            }
-        }
+        return selection(output.status.success(), &output.stdout);
     }
     Err("Nie znaleziono zenity ani kdialog — wpisz ścieżkę ręcznie.".to_owned())
 }
 
+/// Interpret one picker run: a path, or a cancellation.
+fn selection(success: bool, stdout: &[u8]) -> Result<String, String> {
+    if !success {
+        return Err("Anulowano wybór zdjęcia.".to_owned());
+    }
+    let path = String::from_utf8_lossy(stdout).trim().to_owned();
+    if path.is_empty() {
+        Err("Anulowano wybór zdjęcia.".to_owned())
+    } else {
+        Ok(path)
+    }
+}
+
 /// Copy `source` to `~/.face` and `~/.face.icon`, readable by every process.
-pub fn apply_picture(source: &str, home: &Path) -> Result<(), String> {
-    let source = Path::new(source);
+///
+/// A target that is already the source is skipped, so picking `~/.face` itself
+/// does not truncate the avatar. Each write goes through a temp sibling, so a
+/// failure never leaves a half-written file.
+pub fn apply_picture(source: &Path, home: &Path) -> Result<(), String> {
     if !source.is_file() {
         return Err(format!("Nie ma pliku {}", source.display()));
     }
+    let source = source
+        .canonicalize()
+        .map_err(|error| format!("Nie można odczytać {}: {error}", source.display()))?;
     for target in [face_path(home), home.join(".face.icon")] {
-        std::fs::copy(source, &target)
-            .map_err(|error| format!("Nie można zapisać {}: {error}", target.display()))?;
-        set_readable(&target)?;
+        if same_file(&source, &target) {
+            continue;
+        }
+        copy_atomic(&source, &target)?;
     }
     Ok(())
+}
+
+fn same_file(source: &Path, target: &Path) -> bool {
+    target.canonicalize().is_ok_and(|target| target == source)
+}
+
+fn copy_atomic(source: &Path, target: &Path) -> Result<(), String> {
+    let temporary = crate::save::sibling(target, ".tmp");
+    let result = (|| {
+        std::fs::copy(source, &temporary)
+            .map_err(|error| format!("Nie można zapisać {}: {error}", target.display()))?;
+        set_readable(&temporary)?;
+        std::fs::rename(&temporary, target)
+            .map_err(|error| format!("Nie można zapisać {}: {error}", target.display()))
+    })();
+    if result.is_err() {
+        let _ = std::fs::remove_file(&temporary);
+    }
+    result
 }
 
 #[cfg(unix)]
@@ -160,17 +211,14 @@ fn set_readable(_path: &Path) -> Result<(), String> {
 pub fn modal<'a>(
     state: &'a ProfileState,
     user: &'a str,
-    home: &'a Path,
     handle: Option<&'a iced::widget::image::Handle>,
     theme: &'a Theme,
 ) -> Element<'a, Message> {
-    let face = face_path(home);
+    let face = format!("~/{FACE}");
     let mut card = column![
         avatar(handle, user, 96.0, theme),
         text(user).size(22.0).color(theme.palette.fg),
-        text(face.display().to_string())
-            .size(12.0)
-            .color(theme.palette.muted),
+        text(face).size(12.0).color(theme.palette.muted),
         button(text("Zmień zdjęcie").size(14.0))
             .padding([8, 16])
             .style(design::primary_button(theme))
@@ -219,6 +267,9 @@ pub fn modal<'a>(
     )
     .on_press(Message::CloseProfile);
 
+    // The card swallows its own clicks, so only the backdrop closes the modal.
+    let card = mouse_area(card).on_press(Message::Noop);
+
     stack![
         backdrop,
         container(card)
@@ -231,62 +282,5 @@ pub fn modal<'a>(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn face_path_is_the_hidden_file_in_home() {
-        assert_eq!(face_path(Path::new("/home/u")), Path::new("/home/u/.face"));
-    }
-
-    #[test]
-    fn initials_use_up_to_two_name_parts() {
-        assert_eq!(initials("alice"), "A");
-        assert_eq!(initials("alice smith"), "AS");
-        assert_eq!(initials("  "), "?");
-    }
-
-    #[test]
-    fn a_missing_face_has_no_avatar() {
-        let dir = tempfile::tempdir().unwrap();
-        assert!(read_face(dir.path()).is_none());
-    }
-
-    #[test]
-    fn an_existing_face_is_read() {
-        let dir = tempfile::tempdir().unwrap();
-        std::fs::write(face_path(dir.path()), b"png").unwrap();
-        assert!(read_face(dir.path()).is_some());
-    }
-
-    #[test]
-    fn applying_a_picture_copies_both_face_files() {
-        let dir = tempfile::tempdir().unwrap();
-        let source = dir.path().join("source.png");
-        std::fs::write(&source, b"image").unwrap();
-        apply_picture(source.to_str().unwrap(), dir.path()).unwrap();
-        assert_eq!(
-            std::fs::read(face_path(dir.path())).unwrap(),
-            b"image".to_vec()
-        );
-        assert_eq!(
-            std::fs::read(dir.path().join(".face.icon")).unwrap(),
-            b"image".to_vec()
-        );
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            let mode = std::fs::metadata(face_path(dir.path()))
-                .unwrap()
-                .permissions()
-                .mode();
-            assert_eq!(mode & 0o777, 0o644);
-        }
-    }
-
-    #[test]
-    fn a_missing_picture_is_an_error() {
-        let dir = tempfile::tempdir().unwrap();
-        assert!(apply_picture("/nonexistent/picture.png", dir.path()).is_err());
-    }
-}
+#[path = "profile/tests.rs"]
+mod tests;

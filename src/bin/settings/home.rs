@@ -156,11 +156,16 @@ fn shortcut<'a>(keys: &'a str, action: &'a str, theme: &Theme) -> Element<'a, Me
 /// Palette name as shown on the card; the empty name means gray.
 fn palette_label(name: &str) -> String {
     let name = if name.is_empty() { "gray" } else { name };
-    let mut chars = name.chars();
-    match chars.next() {
-        Some(first) => first.to_uppercase().collect::<String>() + chars.as_str(),
-        None => name.to_owned(),
-    }
+    name.split(' ')
+        .map(|word| {
+            let mut chars = word.chars();
+            match chars.next() {
+                Some(first) => first.to_uppercase().collect::<String>() + chars.as_str(),
+                None => String::new(),
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 #[cfg(test)]
@@ -178,7 +183,7 @@ mod tests {
     #[test]
     fn palette_labels_are_capitalized() {
         assert_eq!(palette_label("navy"), "Navy");
-        assert_eq!(palette_label("rose pine"), "Rose pine");
+        assert_eq!(palette_label("rose pine"), "Rose Pine");
         assert_eq!(palette_label(""), "Gray");
     }
 }

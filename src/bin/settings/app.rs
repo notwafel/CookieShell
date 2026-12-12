@@ -1,6 +1,6 @@
 //! Settings app state, update and view.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use iced::widget::{column, container, row, stack};
@@ -65,6 +65,8 @@ impl Settings {
         match message {
             Message::WindowClosed(id) => {
                 if self.window == Some(id) || self.window.is_none() {
+                    // The window is already gone; save a pending edit, then exit.
+                    let _ = self.flush();
                     iced::exit()
                 } else {
                     Task::none()
@@ -89,7 +91,7 @@ impl Settings {
                 }
                 profile::pick()
             }
-            Message::PicturePicked(Ok(path)) => self.apply_picture(path),
+            Message::PicturePicked(Ok(path)) => self.apply_picture(Path::new(&path)),
             Message::PicturePicked(Err(error)) => {
                 if let Some(profile) = &mut self.profile {
                     profile.manual = true;
@@ -104,18 +106,18 @@ impl Settings {
                 Task::none()
             }
             Message::ApplyPictureInput => {
-                let path = self
+                let typed = self
                     .profile
                     .as_ref()
                     .map(|profile| profile.path_input.trim().to_owned())
                     .unwrap_or_default();
-                if path.is_empty() {
+                if typed.is_empty() {
                     if let Some(profile) = &mut self.profile {
                         profile.error = Some("Podaj ścieżkę do zdjęcia.".to_owned());
                     }
                     Task::none()
                 } else {
-                    self.apply_picture(path)
+                    self.apply_picture(&profile::expand_tilde(&typed, &self.home))
                 }
             }
             Message::SaveTick => self.save_tick(),
@@ -154,13 +156,7 @@ impl Settings {
         match &self.profile {
             Some(state) => stack![
                 root,
-                profile::modal(
-                    state,
-                    &self.user,
-                    &self.home,
-                    self.avatar.as_ref(),
-                    &self.theme
-                )
+                profile::modal(state, &self.user, self.avatar.as_ref(), &self.theme)
             ]
             .into(),
             None => root,
@@ -191,15 +187,52 @@ impl Settings {
         }
     }
 
-    fn close_window(&self) -> Task<Message> {
+    /// Close the window, flushing a pending save first. A save error keeps the
+    /// window open so the footer can show it.
+    fn close_window(&mut self) -> Task<Message> {
+        if let Some(error) = self.flush() {
+            self.footer = Some(error);
+            return self.redraw();
+        }
         match self.window {
             Some(id) => iced::window::close(id),
             None => iced::exit(),
         }
     }
 
-    fn apply_picture(&mut self, source: String) -> Task<Message> {
-        match profile::apply_picture(&source, &self.home) {
+    /// Save a pending edit; returns the error message on failure.
+    fn flush(&mut self) -> Option<String> {
+        if !save::should_flush_on_close(&self.save) {
+            return None;
+        }
+        match save::save(&self.config, &config::path(), &mut self.save) {
+            Ok(normalized) => {
+                self.config = normalized;
+                None
+            }
+            Err(error) => Some(format!("Nie zapisano configu: {error}")),
+        }
+    }
+
+    fn redraw(&self) -> Task<Message> {
+        match self.window {
+            Some(id) => Task::done(Message::RedrawWindow(id)),
+            None => Task::none(),
+        }
+    }
+
+    /// Mark the config edited: restart the debounce and rebuild the theme.
+    ///
+    /// S2 edit handlers call this; S1 has no editable field yet.
+    #[allow(dead_code)]
+    pub(crate) fn mark_dirty(&mut self) {
+        self.save.dirty = true;
+        self.save.last_edit = Instant::now();
+        self.theme = Theme::from_config(&self.config);
+    }
+
+    fn apply_picture(&mut self, source: &Path) -> Task<Message> {
+        match profile::apply_picture(source, &self.home) {
             Ok(()) => {
                 self.avatar = profile::read_face(&self.home);
                 self.profile = None;
@@ -221,7 +254,10 @@ impl Settings {
         }
         let previous = self.footer.clone();
         match save::save(&self.config, &config::path(), &mut self.save) {
-            Ok(()) => self.footer = None,
+            Ok(normalized) => {
+                self.config = normalized;
+                self.footer = None;
+            }
             Err(error) => {
                 self.footer = Some(format!("Nie zapisano configu: {error}"));
                 // Back off before retrying, so a broken path is not hammered.
@@ -231,10 +267,7 @@ impl Settings {
         if self.footer == previous {
             Task::none()
         } else {
-            match self.window {
-                Some(id) => Task::done(Message::RedrawWindow(id)),
-                None => Task::none(),
-            }
+            self.redraw()
         }
     }
 }
@@ -260,7 +293,7 @@ pub fn run(config: Config) -> iced_exwlshell::Result {
     )
     .subscription(Settings::subscription)
     .redraw_scope(|message| match message {
-        Message::SaveTick => Scope::None,
+        Message::SaveTick | Message::Noop => Scope::None,
         _ => Scope::All,
     })
     .run()

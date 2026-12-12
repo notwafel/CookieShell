@@ -70,6 +70,8 @@ fn normalized_clamps_out_of_range_values() {
     config.appearance.components.slider_thickness = 9.0;
     config.appearance.components.progress_thickness = 0;
     config.appearance.cursors.size = 4;
+    config.appearance.windows.border = 99;
+    config.appearance.windows.corner_radius = 99;
     config.appearance.windows.shadow_intensity = -20;
     config.appearance.windows.shell_intensity = 400;
     config.appearance.windows.shadow_thickness = 500;
@@ -80,6 +82,8 @@ fn normalized_clamps_out_of_range_values() {
     assert_eq!(normalized.appearance.components.slider_thickness, 2.0);
     assert_eq!(normalized.appearance.components.progress_thickness, 1);
     assert_eq!(normalized.appearance.cursors.size, 16);
+    assert_eq!(normalized.appearance.windows.border, 8);
+    assert_eq!(normalized.appearance.windows.corner_radius, 32);
     assert_eq!(normalized.appearance.windows.shadow_intensity, 0);
     assert_eq!(normalized.appearance.windows.shell_intensity, 100);
     assert_eq!(normalized.appearance.windows.shadow_thickness, 64);

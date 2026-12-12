@@ -21,6 +21,8 @@ pub enum Message {
     Navigate(Page),
     OpenProfile,
     CloseProfile,
+    /// Swallows a click on the profile card.
+    Noop,
     ChangePicture,
     PicturePicked(Result<String, String>),
     PictureInputChanged(String),

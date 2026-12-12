@@ -43,7 +43,8 @@ pub fn window_card<'a, M: 'a>(content: impl Into<Element<'a, M>>, theme: &Theme)
                     ..Color::BLACK
                 },
                 offset: Vector::new(0.0, 12.0),
-                blur_radius: 32.0,
+                // Kept within the window margin so the shadow is not clipped.
+                blur_radius: WINDOW_MARGIN,
             },
             ..container::Style::default()
         })
