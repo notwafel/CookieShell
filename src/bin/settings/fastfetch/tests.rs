@@ -4,6 +4,8 @@ use super::*;
 use cookieshell::config::Config;
 use cookieshell::theme::parse_color;
 
+const SOURCE: &str = "~/.config/cookieshell/logo.txt";
+
 fn host() -> HostInfo {
     HostInfo {
         distro: "Arch Linux".to_owned(),
@@ -33,6 +35,13 @@ fn preset(info: &str) -> Fastfetch {
     }
 }
 
+fn logo(name: &str) -> Fastfetch {
+    Fastfetch {
+        logo: name.to_owned(),
+        ..Fastfetch::default()
+    }
+}
+
 /// Strip `//` comment lines, then parse as strict JSON.
 fn parse_json(text: &str) -> serde_json::Value {
     let stripped = text
@@ -54,7 +63,7 @@ fn structure(value: &serde_json::Value) -> Vec<String> {
 
 #[test]
 fn config_json_is_valid_jsonc_for_every_preset() {
-    let text = config_json(&preset("everything"), &host(), &theme());
+    let text = config_json(&preset("everything"), &theme(), SOURCE);
     assert!(text.starts_with(HEADER));
     let value = parse_json(&text);
     assert_eq!(
@@ -78,13 +87,14 @@ fn config_json_is_valid_jsonc_for_every_preset() {
         ]
     );
 
-    let main = parse_json(&config_json(&preset("main"), &host(), &theme()));
+    let main = parse_json(&config_json(&preset("main"), &theme(), SOURCE));
     assert_eq!(
         structure(&main),
         [
             "title",
             "separator",
             "os",
+            "host",
             "kernel",
             "uptime",
             "shell",
@@ -94,7 +104,7 @@ fn config_json_is_valid_jsonc_for_every_preset() {
         ]
     );
 
-    let little = parse_json(&config_json(&preset("little"), &host(), &theme()));
+    let little = parse_json(&config_json(&preset("little"), &theme(), SOURCE));
     assert_eq!(
         structure(&little),
         ["title", "separator", "os", "shell", "cpu", "memory"]
@@ -103,10 +113,11 @@ fn config_json_is_valid_jsonc_for_every_preset() {
 
 #[test]
 fn config_json_sets_icons_and_theme_colors() {
-    let value = parse_json(&config_json(&Fastfetch::default(), &host(), &theme()));
+    let value = parse_json(&config_json(&Fastfetch::default(), &theme(), SOURCE));
     assert_eq!(value["display"]["key"]["type"], "icon");
     assert_eq!(value["display"]["color"]["keys"], "#3366ff");
     assert_eq!(value["display"]["color"]["title"], "#3366ff");
+    assert_eq!(value["logo"]["color"]["1"], "#3366ff");
 }
 
 #[test]
@@ -116,57 +127,75 @@ fn config_json_uses_words_and_drops_colors_when_off() {
         theme_colors: false,
         ..Fastfetch::default()
     };
-    let value = parse_json(&config_json(&cfg, &host(), &theme()));
+    let value = parse_json(&config_json(&cfg, &theme(), SOURCE));
     assert_eq!(value["display"]["key"]["type"], "string");
     assert!(value["display"].get("color").is_none());
+    assert!(value["logo"].get("color").is_none());
 }
 
 #[test]
 fn logo_mapping_covers_cookie_distro_and_none() {
-    let cookie = parse_json(&config_json(&Fastfetch::default(), &host(), &theme()));
+    let cookie = parse_json(&config_json(&Fastfetch::default(), &theme(), SOURCE));
     assert_eq!(cookie["logo"]["type"], "file");
-    assert_eq!(cookie["logo"]["source"], LOGO_SOURCE);
+    assert_eq!(cookie["logo"]["source"], SOURCE);
 
-    let distro = Fastfetch {
-        logo: "distro".to_owned(),
-        ..Fastfetch::default()
-    };
-    let value = parse_json(&config_json(&distro, &host(), &theme()));
-    assert_eq!(value["logo"]["type"], "distro");
-    assert!(value["logo"].get("source").is_none());
+    let distro = parse_json(&config_json(&logo("distro"), &theme(), SOURCE));
+    assert_eq!(distro["logo"]["type"], "builtin");
+    assert!(distro["logo"].get("source").is_none());
 
-    let none = Fastfetch {
-        logo: "none".to_owned(),
-        ..Fastfetch::default()
-    };
-    let value = parse_json(&config_json(&none, &host(), &theme()));
-    assert_eq!(value["logo"]["type"], "none");
+    let none = parse_json(&config_json(&logo("none"), &theme(), SOURCE));
+    assert_eq!(none["logo"]["type"], "none");
 }
 
 #[test]
-fn logo_ascii_is_a_small_mascot() {
+fn every_emitted_logo_type_is_accepted_by_fastfetch() {
+    for name in ["cookie", "distro", "none", "unknown"] {
+        let value = parse_json(&config_json(&logo(name), &theme(), SOURCE));
+        let emitted = value["logo"]["type"].as_str().expect("string logo type");
+        assert!(
+            LOGO_TYPES.contains(&emitted),
+            "{name} emits the accepted type {emitted}"
+        );
+    }
+}
+
+#[test]
+fn logo_ascii_is_a_small_mascot_with_a_color_placeholder() {
     let lines: Vec<&str> = logo_ascii().lines().collect();
     assert!(!lines.is_empty());
     assert!(lines.len() <= 12, "at most twelve lines");
     assert!(lines.iter().any(|line| !line.trim().is_empty()));
+    assert!(logo_ascii().contains("$1"));
+    assert!(!logo_plain().contains("$1"));
 }
 
 #[test]
-fn facts_shrink_with_the_preset_and_use_host_data() {
+fn facts_follow_the_preset_and_use_host_data() {
     let host = host();
     let everything = facts(&preset("everything"), &host, "fish");
     let main = facts(&preset("main"), &host, "fish");
     let little = facts(&preset("little"), &host, "fish");
-    assert!(everything.len() > main.len());
+    assert!(everything.len() >= main.len());
     assert!(main.len() > little.len());
     assert!(
         everything
             .iter()
             .any(|(_, value)| value.contains("Arch Linux"))
     );
+    assert!(main.iter().any(|(key, _)| *key == "host"));
     assert!(everything.iter().any(|(_, value)| value == "fish"));
     assert!(everything.iter().any(|(key, _)| *key == "cpu"));
     assert!(everything.iter().any(|(key, _)| *key == "memory"));
+}
+
+#[test]
+fn os_does_not_repeat_a_version_already_in_the_name() {
+    let mut host = host();
+    host.distro = "Debian GNU/Linux 12 (bookworm)".to_owned();
+    host.version = "12".to_owned();
+    assert_eq!(os_value(&host), "Debian GNU/Linux 12 (bookworm)");
+    host.version = "13".to_owned();
+    assert_eq!(os_value(&host), "Debian GNU/Linux 12 (bookworm) 13");
 }
 
 #[test]
@@ -200,39 +229,21 @@ fn hex_formats_the_accent() {
 }
 
 #[test]
-fn write_backs_up_a_foreign_config() {
-    let dir = tempfile::tempdir().unwrap();
-    let home = dir.path();
-    let path = config_path(home);
-    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-    std::fs::write(&path, "// hand written\n{}\n").unwrap();
-
-    write(home, &Fastfetch::default(), &host(), &theme()).unwrap();
-    let written = std::fs::read_to_string(&path).unwrap();
-    assert!(written.contains(MARKER));
-    let backup = std::fs::read_to_string(home.join(".config/fastfetch/config.jsonc.bak")).unwrap();
-    assert!(backup.contains("hand written"));
-    assert!(logo_path(home).exists());
+fn config_paths_honor_xdg_config_home() {
+    let home = std::path::Path::new("/home/u");
+    assert_eq!(
+        config_path_from(None, home),
+        home.join(".config/fastfetch/config.jsonc")
+    );
+    assert_eq!(
+        config_path_from(Some("/xdg"), home),
+        std::path::Path::new("/xdg/fastfetch/config.jsonc")
+    );
+    assert_eq!(
+        logo_path_from(Some("/xdg"), home),
+        std::path::Path::new("/xdg/cookieshell/logo.txt")
+    );
 }
 
-#[test]
-fn write_does_not_back_up_its_own_config() {
-    let dir = tempfile::tempdir().unwrap();
-    let home = dir.path();
-    write(home, &Fastfetch::default(), &host(), &theme()).unwrap();
-    write(home, &Fastfetch::default(), &host(), &theme()).unwrap();
-    assert!(!home.join(".config/fastfetch/config.jsonc.bak").exists());
-}
-
-#[test]
-fn write_skips_everything_when_disabled() {
-    let dir = tempfile::tempdir().unwrap();
-    let home = dir.path();
-    let cfg = Fastfetch {
-        enabled: false,
-        ..Fastfetch::default()
-    };
-    write(home, &cfg, &host(), &theme()).unwrap();
-    assert!(!config_path(home).exists());
-    assert!(!logo_path(home).exists());
-}
+#[path = "tests/write.rs"]
+mod write;

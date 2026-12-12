@@ -17,6 +17,16 @@ pub fn expand_tilde(path: &str, home: &Path) -> PathBuf {
     }
 }
 
+/// Base directory for our generated config files.
+///
+/// `$XDG_CONFIG_HOME` wins when it is set and non-empty, matching the shell's
+/// own config lookup; otherwise `~/.config`.
+pub fn config_base(xdg: Option<&str>, home: &Path) -> PathBuf {
+    xdg.filter(|value| !value.trim().is_empty())
+        .map(PathBuf::from)
+        .unwrap_or_else(|| home.join(".config"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -31,5 +41,13 @@ mod tests {
             Path::new("~other/a.png")
         );
         assert_eq!(expand_tilde("", home), Path::new(""));
+    }
+
+    #[test]
+    fn config_base_honors_xdg_config_home() {
+        let home = Path::new("/home/u");
+        assert_eq!(config_base(Some("/xdg"), home), Path::new("/xdg"));
+        assert_eq!(config_base(Some("  "), home), home.join(".config"));
+        assert_eq!(config_base(None, home), home.join(".config"));
     }
 }

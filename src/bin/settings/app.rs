@@ -173,8 +173,23 @@ impl Settings {
     }
 
     /// Rebuild the theme from the config and the cached wallpaper palette.
+    ///
+    /// The Fastfetch config bakes the accent hex, so an accent change while the
+    /// preview is enabled and colored regenerates it.
     pub(crate) fn refresh_theme(&mut self) {
+        let accent = self.theme.palette.accent;
         self.theme = Theme::from_config_with(&self.config, self.dynamic.clone());
+        if self.theme.palette.accent == accent {
+            return;
+        }
+        let preset = &self.config.terminal.fastfetch;
+        if !preset.enabled || !preset.theme_colors {
+            return;
+        }
+        if let Err(error) = crate::fastfetch::write(&self.home, preset, &self.theme) {
+            self.terminal_error =
+                Some(format!("Nie można zapisać konfiguracji terminala: {error}"));
+        }
     }
 
     /// Re-sample the wallpaper when the path changed; true when the cache did.

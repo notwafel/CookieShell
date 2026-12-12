@@ -41,7 +41,16 @@ impl Settings {
     }
 
     pub(crate) fn reset_terminal(&mut self) {
-        self.edit_terminal(|terminal| *terminal = Terminal::default());
+        let defaults = Terminal::default();
+        if self.config.terminal == defaults {
+            return;
+        }
+        self.config.terminal = defaults;
+        let result = rc_block::remove_all(&self.home).and_then(|()| self.write_terminal());
+        self.terminal_error = result
+            .err()
+            .map(|error| format!("Nie można zapisać konfiguracji terminala: {error}"));
+        self.mark_dirty();
     }
 
     /// Apply `edit`; writes and marks dirty only when a field changed.
@@ -56,16 +65,24 @@ impl Settings {
         self.mark_dirty();
     }
 
-    /// Regenerate the Fastfetch files and the selected shell's init.
+    /// Regenerate the Fastfetch files and the shell init.
     fn apply_terminal(&mut self) {
-        let terminal = self.config.terminal.clone();
-        let result = fastfetch::write(&self.home, &terminal.fastfetch, &self.host, &self.theme)
-            .and_then(|()| {
-                rc_block::apply(terminal.shell(), terminal.fastfetch.enabled, &self.home)
-            });
+        let result = self.write_terminal();
         self.terminal_error = result
             .err()
             .map(|error| format!("Nie można zapisać konfiguracji terminala: {error}"));
+    }
+
+    /// Disabling removes every shell's init; enabling only writes the selected
+    /// shell, so another shell's rc is never edited by a switch.
+    fn write_terminal(&self) -> std::io::Result<()> {
+        let terminal = &self.config.terminal;
+        fastfetch::write(&self.home, &terminal.fastfetch, &self.theme)?;
+        if terminal.fastfetch.enabled {
+            rc_block::apply(terminal.shell(), true, &self.home)
+        } else {
+            rc_block::remove_all(&self.home)
+        }
     }
 }
 

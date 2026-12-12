@@ -48,13 +48,12 @@ fn output<'a>(state: &'a Settings, shell: &str) -> Element<'a, Message> {
     let theme = &state.theme;
     let cfg = &state.config.terminal.fastfetch;
     let title = format!("{}@{}", state.user, hostname(state));
-    let mut facts = column![
-        text(title)
-            .size(13.0)
-            .font(MONOSPACE)
-            .color(theme.palette.accent)
-    ]
-    .spacing(4);
+    let title_color = if cfg.theme_colors {
+        theme.palette.accent
+    } else {
+        LIGHT
+    };
+    let mut facts = column![text(title).size(13.0).font(MONOSPACE).color(title_color)].spacing(4);
     for (key, value) in fastfetch::facts(cfg, &state.host, shell) {
         facts = facts.push(fact_row(key, value, cfg, theme));
     }
@@ -66,10 +65,10 @@ fn output<'a>(state: &'a Settings, shell: &str) -> Element<'a, Message> {
     };
     match fastfetch::normalize_logo(&cfg.logo) {
         "none" => facts,
-        "distro" => row![logo(fastfetch::distro_ascii(), color), facts]
+        "distro" => row![logo(fastfetch::distro_ascii().to_owned(), LIGHT), facts]
             .spacing(24)
             .into(),
-        _ => row![logo(fastfetch::logo_ascii(), color), facts]
+        _ => row![logo(fastfetch::logo_plain(), color), facts]
             .spacing(24)
             .into(),
     }
@@ -129,7 +128,7 @@ fn word(key: &str) -> &'static str {
     }
 }
 
-fn logo<'a>(art: &'static str, color: Color) -> Element<'a, Message> {
+fn logo<'a>(art: String, color: Color) -> Element<'a, Message> {
     container(text(art).size(10.0).font(MONOSPACE).color(color))
         .width(Length::Fixed(150.0))
         .into()

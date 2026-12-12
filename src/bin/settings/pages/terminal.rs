@@ -15,7 +15,15 @@ mod preview;
 
 pub fn view<'a>(state: &'a Settings) -> Element<'a, Message> {
     let theme = &state.theme;
+    let heading = column![
+        text("Your terminal").size(30.0).color(theme.palette.fg),
+        text("What opens when you start a shell.")
+            .size(13.0)
+            .color(theme.palette.muted),
+    ]
+    .spacing(6);
     let content = column![
+        heading,
         preview::terminal(state),
         fastfetch_section(state),
         shell_section(state),

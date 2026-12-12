@@ -75,7 +75,7 @@ fn preset_changes_reach_the_generated_config() {
     assert!(!fastfetch.theme_colors);
 
     let text = read(&dir.path().join(".config/fastfetch/config.jsonc"));
-    assert!(text.contains("\"type\": \"distro\""));
+    assert!(text.contains("\"type\": \"builtin\""));
     assert!(text.contains("\"type\": \"string\""));
     assert!(text.contains("\"packages\""));
     assert!(!text.contains("\"color\""));
@@ -141,4 +141,31 @@ fn switching_desktop_tabs_does_not_mark_the_config_dirty() {
     let _ = settings.update(Message::DesktopTab(DesktopTab::InfinityDesktop));
     assert_eq!(settings.desktop_tab, DesktopTab::InfinityDesktop);
     assert!(!settings.save.dirty);
+}
+
+#[test]
+fn disabling_after_a_shell_switch_removes_every_shells_init() {
+    let (mut settings, dir) = settings();
+    let _ = settings.update(Message::FastfetchLogo("distro".to_owned()));
+    let _ = settings.update(Message::ShellSelected("bash".to_owned()));
+    let bashrc = dir.path().join(".bashrc");
+    let drop_in = dir.path().join(".config/fish/conf.d/cookieshell.fish");
+    assert!(read(&bashrc).contains(cookieshell::util::rc_block::START));
+    assert!(drop_in.exists());
+
+    let _ = settings.update(Message::TerminalToggle(false));
+    assert!(!read(&bashrc).contains(cookieshell::util::rc_block::START));
+    assert!(!drop_in.exists());
+}
+
+#[test]
+fn an_accent_change_regenerates_the_fastfetch_config() {
+    let (mut settings, dir) = settings();
+    let _ = settings.update(Message::FastfetchLogo("distro".to_owned()));
+    let config = dir.path().join(".config/fastfetch/config.jsonc");
+    assert!(read(&config).contains("#8ab4ff"));
+
+    settings.config.bar.accent = "#ff0000".to_owned();
+    settings.refresh_theme();
+    assert!(read(&config).contains("#ff0000"));
 }
