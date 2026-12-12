@@ -118,28 +118,55 @@ pub fn slider<'a, M: Clone + 'a>(
     let accent = theme.palette.accent;
     let track = theme.palette.border;
     let handle = theme.palette.fg;
-    let rail = rail_width(thickness);
-    let radius = (7.0 * thickness).clamp(5.0, 14.0);
     iced_slider(range, value, on_drag)
         .step(step)
         .width(Length::Fill)
-        .style(move |_iced, _status| SliderStyle {
-            rail: Rail {
-                backgrounds: (Background::Color(accent), Background::Color(track)),
-                width: rail,
-                border: Border {
-                    radius: (rail / 2.0).into(),
-                    ..Border::default()
-                },
-            },
-            handle: Handle {
-                shape: HandleShape::Circle { radius },
-                background: Background::Color(handle),
-                border_width: 0.0,
-                border_color: Color::TRANSPARENT,
-            },
-        })
+        .style(slider_style(thickness, accent, track, handle))
         .into()
+}
+
+/// A muted slider for a control that is currently off; the caller ignores it.
+pub fn disabled_slider<'a, M: Clone + 'a>(
+    range: RangeInclusive<f32>,
+    value: f32,
+    step: f32,
+    thickness: f32,
+    on_drag: impl Fn(f32) -> M + 'a,
+    theme: &Theme,
+) -> Element<'a, M> {
+    let muted = theme.palette.muted;
+    let track = design::alpha(muted, 0.3);
+    iced_slider(range, value, on_drag)
+        .step(step)
+        .width(Length::Fill)
+        .style(slider_style(thickness, muted, track, muted))
+        .into()
+}
+
+fn slider_style(
+    thickness: f32,
+    accent: Color,
+    track: Color,
+    handle: Color,
+) -> impl Fn(&iced::Theme, iced::widget::slider::Status) -> SliderStyle {
+    let rail = rail_width(thickness);
+    let radius = (7.0 * thickness).clamp(5.0, 14.0);
+    move |_iced, _status| SliderStyle {
+        rail: Rail {
+            backgrounds: (Background::Color(accent), Background::Color(track)),
+            width: rail,
+            border: Border {
+                radius: (rail / 2.0).into(),
+                ..Border::default()
+            },
+        },
+        handle: Handle {
+            shape: HandleShape::Circle { radius },
+            background: Background::Color(handle),
+            border_width: 0.0,
+            border_color: Color::TRANSPARENT,
+        },
+    }
 }
 
 /// A shape drawn in a square canvas; the outline is cached per widget.

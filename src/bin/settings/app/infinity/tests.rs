@@ -23,6 +23,27 @@ fn settings(items: Vec<DesktopItem>) -> Settings {
 }
 
 #[test]
+fn a_fresh_config_seeds_one_main_row_without_writing() {
+    let settings = Settings::new(Config::default());
+    assert_eq!(settings.desktop_rows.len(), 1);
+    assert_eq!(settings.desktop_rows[0].name, "main");
+    assert_eq!(settings.desktop_rows[0].zoom, "1");
+    assert!(settings.desktop_errors.is_empty());
+    assert!(settings.config.desktops.items.is_empty());
+    assert!(!settings.save.dirty);
+}
+
+#[test]
+fn the_first_list_edit_commits_the_seeded_main_row() {
+    let mut settings = Settings::new(Config::default());
+    let _ = settings.update(Message::DesktopField(0, Field::Label, "Home".to_owned()));
+    assert_eq!(settings.config.desktops.items.len(), 1);
+    assert_eq!(settings.config.desktops.items[0].name, "main");
+    assert_eq!(settings.config.desktops.items[0].label, "Home");
+    assert!(settings.save.dirty);
+}
+
+#[test]
 fn a_mode_switch_writes_the_value_and_marks_dirty() {
     let mut settings = settings(vec![item("main")]);
     let _ = settings.update(Message::InfinityMode("fixed".to_owned()));
@@ -58,6 +79,7 @@ fn snap_and_the_two_sliders_write_their_values() {
 #[test]
 fn the_sliders_clamp_to_their_ranges() {
     let mut settings = settings(vec![item("main")]);
+    let _ = settings.update(Message::InfinitySnap(true));
     let _ = settings.update(Message::InfinityIdle(10.0));
     assert_eq!(settings.config.desktops.idle_ms, 200);
     let _ = settings.update(Message::InfinityIdle(9000.0));
@@ -67,6 +89,24 @@ fn the_sliders_clamp_to_their_ranges() {
     assert_eq!(settings.config.desktops.active_radius, 200.0);
     let _ = settings.update(Message::InfinityRadius(9000.0));
     assert_eq!(settings.config.desktops.active_radius, 2000.0);
+}
+
+#[test]
+fn the_idle_slider_is_ignored_when_snap_is_off() {
+    let mut settings = settings(vec![item("main")]);
+    let before = settings.config.desktops.idle_ms;
+    let _ = settings.update(Message::InfinityIdle(1500.0));
+    assert_eq!(settings.config.desktops.idle_ms, before);
+    assert!(!settings.save.dirty);
+}
+
+#[test]
+fn a_non_finite_radius_is_ignored() {
+    let mut settings = settings(vec![item("main")]);
+    let before = settings.config.desktops.active_radius;
+    let _ = settings.update(Message::InfinityRadius(f32::NAN));
+    assert_eq!(settings.config.desktops.active_radius, before);
+    assert!(!settings.save.dirty);
 }
 
 #[test]
@@ -113,6 +153,10 @@ fn a_duplicate_name_blocks_the_write_and_shows_inline() {
         settings.config.desktops.items, before,
         "config keeps the old list"
     );
+    assert_eq!(
+        settings.desktop_rows[1].name, "main",
+        "the draft keeps the typed name"
+    );
     assert!(
         settings
             .desktop_errors
@@ -137,6 +181,10 @@ fn a_non_finite_number_blocks_the_write() {
     let before = settings.config.desktops.items.clone();
     let _ = settings.update(Message::DesktopField(0, Field::X, "NaN".to_owned()));
     assert_eq!(settings.config.desktops.items, before);
+    assert_eq!(
+        settings.desktop_rows[0].x, "NaN",
+        "the draft keeps the typed text"
+    );
     assert!(
         settings
             .desktop_errors

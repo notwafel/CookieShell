@@ -87,7 +87,10 @@ impl Settings {
             .filter(|user| !user.is_empty())
             .unwrap_or_else(|| "user".to_owned());
         let avatar = read_face(&home);
-        let desktop_rows = crate::desktops::rows(&config.desktops.items);
+        let mut desktop_rows = crate::desktops::rows(&config.desktops.items);
+        if desktop_rows.is_empty() {
+            crate::desktops::reset(&mut desktop_rows);
+        }
         let desktop_errors = crate::desktops::commit(&desktop_rows)
             .err()
             .unwrap_or_default();

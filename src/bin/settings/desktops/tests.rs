@@ -60,6 +60,28 @@ fn remove_refuses_the_last_desktop() {
 }
 
 #[test]
+fn remove_refuses_an_out_of_range_index() {
+    let mut rows = draft(&["a", "b"]);
+    assert!(!remove(&mut rows, 2));
+    assert_eq!(rows.len(), 2);
+}
+
+#[test]
+fn commit_trims_a_padded_name() {
+    let mut rows = draft(&["main"]);
+    assert!(rename(&mut rows, 0, "  main  ".to_owned()));
+    let items = commit(&rows).expect("valid list");
+    assert_eq!(items[0].name, "main");
+}
+
+#[test]
+fn an_empty_draft_cannot_commit() {
+    let errors = commit(&[]).expect_err("empty draft");
+    assert_eq!(errors.len(), 1);
+    assert_eq!(errors[0].index, None);
+}
+
+#[test]
 fn rename_replaces_the_name() {
     let mut rows = draft(&["main"]);
     assert!(rename(&mut rows, 0, "work".to_owned()));
@@ -154,6 +176,19 @@ fn an_empty_list_needs_at_least_one_desktop() {
 }
 
 #[test]
+fn validate_rejects_more_than_eight_desktops() {
+    let items: Vec<DesktopItem> = (0..MAX_DESKTOPS + 1)
+        .map(|i| item(&format!("d{i}")))
+        .collect();
+    let errors = validate(&items).expect_err("too many");
+    assert!(
+        errors
+            .iter()
+            .any(|error| error.index.is_none() && error.message.contains("8"))
+    );
+}
+
+#[test]
 fn validation_returns_every_error_at_once() {
     let mut first = item("");
     first.x = f64::NAN;
@@ -171,11 +206,9 @@ fn unparseable_numbers_block_the_commit() {
     let mut rows = draft(&["main"]);
     set_field(&mut rows, 0, Field::X, "abc".to_owned());
     let errors = commit(&rows).expect_err("not a number");
-    assert!(
-        errors
-            .iter()
-            .any(|error| error.index == Some(0) && error.field == Field::X)
-    );
+    assert!(errors.iter().any(|error| error.index == Some(0)
+        && error.field == Field::X
+        && error.message == "Not a number"));
 }
 
 #[test]

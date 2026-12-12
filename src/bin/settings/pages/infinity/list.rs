@@ -73,17 +73,19 @@ fn desktop_row<'a>(
     row: &'a desktops::Row,
 ) -> Element<'a, Message> {
     let theme = &state.theme;
-    let remove = button(
-        text("Remove")
-            .size(theme.text_size(12.0))
-            .color(theme.palette.fg),
-    )
-    .padding([6, 10])
-    .style(design::rail_button(theme, false));
-    let remove = if state.desktop_rows.len() > 1 {
-        remove.on_press(Message::DesktopRemove(index))
+    let can_remove = state.desktop_rows.len() > 1;
+    let color = if can_remove {
+        theme.palette.fg
     } else {
+        theme.palette.muted
+    };
+    let remove = button(text("Remove").size(theme.text_size(12.0)).color(color)).padding([6, 10]);
+    let remove = if can_remove {
         remove
+            .style(design::rail_button(theme, false))
+            .on_press(Message::DesktopRemove(index))
+    } else {
+        remove.style(inert(theme))
     };
     let fields = row![
         name_field(&row.name, index, theme),
@@ -134,10 +136,10 @@ fn field<'a>(
 }
 
 fn row_errors(errors: &[FieldError], index: usize) -> Option<String> {
-    let found: Vec<String> = errors
+    let found: Vec<&str> = errors
         .iter()
         .filter(|error| error.index == Some(index))
-        .map(|error| format!("{}: {}", error.field.label(), error.message))
+        .map(|error| error.message)
         .collect();
     (!found.is_empty()).then(|| found.join(" · "))
 }
@@ -152,24 +154,36 @@ fn global_errors(errors: &[FieldError]) -> Option<String> {
 }
 
 fn add_row<'a>(state: &'a Settings, theme: &'a Theme) -> Element<'a, Message> {
+    let can_add = state.desktop_rows.len() < MAX_DESKTOPS;
     let count = text(format!("{} of {}", state.desktop_rows.len(), MAX_DESKTOPS))
         .size(theme.text_size(11.0))
         .color(theme.palette.muted)
         .width(Length::Fill);
-    let add = button(
-        text("Add desktop")
-            .size(theme.text_size(12.0))
-            .color(theme.palette.fg),
-    )
-    .padding([6, 12])
-    .style(design::rail_button(theme, false));
-    let add = if state.desktop_rows.len() < MAX_DESKTOPS {
-        add.on_press(Message::DesktopAdd)
+    let color = if can_add {
+        theme.palette.fg
     } else {
-        add
+        theme.palette.muted
+    };
+    let add = button(text("Add desktop").size(theme.text_size(12.0)).color(color)).padding([6, 12]);
+    let add = if can_add {
+        add.style(design::rail_button(theme, false))
+            .on_press(Message::DesktopAdd)
+    } else {
+        add.style(inert(theme))
     };
     row![count, add]
         .spacing(16)
         .align_y(Alignment::Center)
         .into()
+}
+
+/// A button that is visible but cannot be pressed, with no hover tint.
+fn inert(theme: &Theme) -> impl Fn(&iced::Theme, button::Status) -> button::Style {
+    let muted = theme.palette.muted;
+    move |_iced, _status| button::Style {
+        background: None,
+        text_color: muted,
+        border: iced::Border::default(),
+        ..button::Style::default()
+    }
 }

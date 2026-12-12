@@ -10,8 +10,10 @@ pub const ZOOM_MIN: f64 = 0.2;
 pub const ZOOM_MAX: f64 = 3.0;
 
 const EMPTY: &str = "Add at least one desktop";
+const TOO_MANY: &str = "At most 8 desktops";
 const NAME_EMPTY: &str = "Name is required";
 const NAME_DUPLICATE: &str = "Name is already used";
+const NOT_A_NUMBER: &str = "Not a number";
 const NOT_FINITE: &str = "Must be a finite number";
 const ZOOM_RANGE: &str = "Zoom must be between 0.2 and 3.0";
 
@@ -23,18 +25,6 @@ pub enum Field {
     X,
     Y,
     Zoom,
-}
-
-impl Field {
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::Name => "Name",
-            Self::Label => "Label",
-            Self::X => "X",
-            Self::Y => "Y",
-            Self::Zoom => "Zoom",
-        }
-    }
 }
 
 /// One validation problem; `index` is the row, `None` for the whole list.
@@ -145,7 +135,7 @@ pub fn commit(rows: &[Row]) -> Result<Vec<DesktopItem>, Vec<FieldError>> {
     let mut items = Vec::with_capacity(rows.len());
     for (index, row) in rows.iter().enumerate() {
         items.push(DesktopItem {
-            name: row.name.clone(),
+            name: row.name.trim().to_owned(),
             label: row.label.clone(),
             x: number(&row.x, index, Field::X, 0.0, &mut errors),
             y: number(&row.y, index, Field::Y, 0.0, &mut errors),
@@ -171,6 +161,12 @@ pub fn validate(items: &[DesktopItem]) -> Result<(), Vec<FieldError>> {
             index: None,
             field: Field::Name,
             message: EMPTY,
+        });
+    } else if items.len() > MAX_DESKTOPS {
+        errors.push(FieldError {
+            index: None,
+            field: Field::Name,
+            message: TOO_MANY,
         });
     }
     let mut seen: Vec<String> = Vec::new();
@@ -224,7 +220,7 @@ fn number(
             errors.push(FieldError {
                 index: Some(index),
                 field,
-                message: NOT_FINITE,
+                message: NOT_A_NUMBER,
             });
             fallback
         }

@@ -28,6 +28,9 @@ impl Settings {
 
     /// Idle threshold; the slider is already in range, the clamp is a guard.
     pub(crate) fn set_idle_ms(&mut self, value: f32) {
+        if !value.is_finite() || !self.config.desktops.snap_back {
+            return;
+        }
         let value = (value.round() as i64).clamp(200, 3000) as u64;
         if self.config.desktops.idle_ms == value {
             return;
@@ -37,6 +40,9 @@ impl Settings {
     }
 
     pub(crate) fn set_active_radius(&mut self, value: f32) {
+        if !value.is_finite() {
+            return;
+        }
         let value = (value.round() as f64).clamp(200.0, 2000.0);
         if self.config.desktops.active_radius == value {
             return;

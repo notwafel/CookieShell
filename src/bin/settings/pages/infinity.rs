@@ -115,20 +115,17 @@ fn snapping<'a>(state: &'a Settings) -> Element<'a, Message> {
         theme,
     )]
     .spacing(14);
-    body = body.push(if desktops.snap_back {
-        slider_row(
-            "Idle before snapping",
-            format!("{} ms", desktops.idle_ms),
-            200.0..=3000.0,
-            desktops.idle_ms as f32,
-            50.0,
-            Message::InfinityIdle,
-            theme,
-            thickness,
-        )
-    } else {
-        disabled_row("Idle before snapping", "Off", theme)
-    });
+    body = body.push(slider_row(
+        "Idle before snapping",
+        format!("{} ms", desktops.idle_ms),
+        200.0..=3000.0,
+        desktops.idle_ms as f32,
+        50.0,
+        Message::InfinityIdle,
+        desktops.snap_back,
+        theme,
+        thickness,
+    ));
     section(
         "Snap back",
         "Bring the camera back to the active desktop after a pause.",
@@ -148,6 +145,7 @@ fn radius<'a>(state: &'a Settings) -> Element<'a, Message> {
         radius as f32,
         50.0,
         Message::InfinityRadius,
+        true,
         theme,
         thickness,
     );
@@ -182,21 +180,6 @@ fn toggle_row<'a>(
     .into()
 }
 
-fn disabled_row<'a>(label: &'a str, value: &'a str, theme: &Theme) -> Element<'a, Message> {
-    row![
-        text(label)
-            .size(theme.text_size(14.0))
-            .color(theme.palette.muted)
-            .width(Length::Fill),
-        text(value)
-            .size(theme.text_size(14.0))
-            .color(theme.palette.muted),
-    ]
-    .spacing(16)
-    .align_y(Alignment::Center)
-    .into()
-}
-
 #[allow(clippy::too_many_arguments)]
 fn slider_row<'a>(
     label: &'a str,
@@ -205,21 +188,27 @@ fn slider_row<'a>(
     current: f32,
     step: f32,
     on_change: fn(f32) -> Message,
+    enabled: bool,
     theme: &Theme,
     thickness: f32,
 ) -> Element<'a, Message> {
+    let color = if enabled {
+        theme.palette.fg
+    } else {
+        theme.palette.muted
+    };
+    let slider: Element<'a, Message> = if enabled {
+        widgets::slider(range, current, step, thickness, on_change, theme)
+    } else {
+        widgets::disabled_slider(range, current, step, thickness, on_change, theme)
+    };
     row![
         text(label)
             .size(theme.text_size(14.0))
-            .color(theme.palette.fg)
+            .color(color)
             .width(Length::Fill),
-        text(value)
-            .size(theme.text_size(14.0))
-            .color(theme.palette.fg),
-        container(widgets::slider(
-            range, current, step, thickness, on_change, theme
-        ))
-        .width(220),
+        text(value).size(theme.text_size(14.0)).color(color),
+        container(slider).width(220),
     ]
     .spacing(16)
     .align_y(Alignment::Center)
