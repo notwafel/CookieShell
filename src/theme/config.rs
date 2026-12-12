@@ -4,7 +4,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use iced::Color;
 
-use crate::config::{Bar, Config};
+use crate::config::{Bar, Config, Fonts as ConfigFonts};
 
 use super::{
     DANGER, FontKind, Fonts, Metrics, Palette, TextStyle, WindowStyle, dynamic, font_for, palette,
@@ -88,10 +88,19 @@ impl Theme {
         };
         let appearance = &config.appearance;
         let windows = &appearance.windows;
+        // Old configs only had `[bar].font`; keep it when the appearance text
+        // family is still the default.
+        let default_text = ConfigFonts::default().text;
+        let text_family =
+            if appearance.fonts.text == default_text && !config.bar.font.trim().is_empty() {
+                config.bar.font.clone()
+            } else {
+                appearance.fonts.text.clone()
+            };
         Self {
             palette,
             text: TextStyle {
-                font: config.bar.font.clone(),
+                font: text_family.clone(),
                 size: font_size,
             },
             metrics: Metrics {
@@ -110,7 +119,7 @@ impl Theme {
                 emphasized_headings: appearance.fonts.emphasized_headings,
                 rounded_letters: appearance.fonts.rounded_letters,
                 titles: appearance.fonts.titles.clone(),
-                text: appearance.fonts.text.clone(),
+                text: text_family,
                 descriptions: appearance.fonts.descriptions.clone(),
                 numbers: appearance.fonts.numbers.clone(),
                 monospace: appearance.fonts.monospace.clone(),

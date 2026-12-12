@@ -2,6 +2,10 @@ use super::*;
 use crate::config::Config;
 use crate::services::weather::Weather;
 
+use iced::Length;
+use iced::advanced::Widget as _;
+use iced::widget::{Stack, container, text};
+
 fn theme() -> Theme {
     Theme::from_config(&Config::default())
 }
@@ -24,6 +28,20 @@ fn audio(volume: u8) -> ServiceState<crate::services::audio::AudioState> {
         mic_muted: false,
         mic_available: false,
     })
+}
+
+#[test]
+fn weather_badge_does_not_size_the_label() {
+    let size = 13.0;
+    let label = container(text("Overcast 3°").size(size)).center_y(badge_height(size));
+    let badge = crate::widgets::shape_fill(theme().shape, badge_height(size), iced::Color::WHITE);
+    let stack: Stack<'_, Message> = Stack::new().push(label).push_under(badge);
+    let hint = stack.size();
+
+    // The badge is `Fill`; if it were the base layer these would not be Shrink.
+    assert_eq!(hint.width, Length::Shrink);
+    assert_eq!(hint.height, Length::Shrink);
+    assert!(badge_height(size) >= size);
 }
 
 #[test]

@@ -168,11 +168,23 @@ fn body<'a>(
         content = content.push(entry_view(entry, theme));
     }
 
-    container(content)
+    let inset = super::shadow_margin(theme);
+    let surface = container(content)
         .padding(PADDING / 2)
         .width(Length::Fill)
         .height(Length::Fill)
-        .style(move |_| super::surface_style(theme, theme.window_style.shell_panels))
+        .style(move |_| {
+            super::surface_style(
+                theme,
+                theme.window_style.shell_panels,
+                super::SHADOW_MARGIN as f32,
+            )
+        });
+
+    container(surface)
+        .padding(inset)
+        .width(Length::Fill)
+        .height(Length::Fill)
         .into()
 }
 

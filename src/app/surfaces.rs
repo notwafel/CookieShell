@@ -198,14 +198,17 @@ pub fn resize_panel(app: &mut App) -> Task<Message> {
     let Some(request) = resize_request(app) else {
         return Task::none();
     };
-    Task::done(Message::LayoutChange {
-        id: request.id,
-        anchor: Anchor::Top,
-        size: LayerSize::px(
-            app.cfg.island.width_expanded.max(1),
-            u32::from(request.height).max(1),
-        ),
-    })
+    Task::batch([
+        Task::done(Message::LayoutChange {
+            id: request.id,
+            anchor: Anchor::Top,
+            size: panel_size(app),
+        }),
+        Task::done(Message::MarginChange {
+            id: request.id,
+            margin: panel_margin(app),
+        }),
+    ])
 }
 
 /// Panel resize request: target id and the current tab's surface height.
@@ -229,26 +232,59 @@ pub fn resize_menu(app: &mut App) -> Task<Message> {
     let Some(id) = app.registry.get(Role::Menu) else {
         return Task::none();
     };
-    Task::done(Message::LayoutChange {
-        id,
-        anchor: Anchor::Top | Anchor::Right,
-        size: menu_size(app),
-    })
+    Task::batch([
+        Task::done(Message::LayoutChange {
+            id,
+            anchor: Anchor::Top | Anchor::Right,
+            size: menu_size(app),
+        }),
+        Task::done(Message::MarginChange {
+            id,
+            margin: menu_margin(app),
+        }),
+    ])
+}
+
+/// Extra layer-surface margin for a shadowed panel/menu, in pixels.
+fn shadow_inset(app: &App) -> i32 {
+    i32::from(crate::surfaces::shadow_margin(&app.theme))
+}
+
+/// Panel margin: keep the content at the old top edge when the surface grows.
+fn panel_margin(app: &App) -> Margin {
+    let bar = &app.cfg.bar;
+    Margin {
+        top: (bar.margin + bar.height) as i32 - shadow_inset(app),
+        ..Margin::default()
+    }
+}
+
+/// Menu margin: compensate the top and right growth of the surface.
+fn menu_margin(app: &App) -> Margin {
+    let bar = &app.cfg.bar;
+    let inset = shadow_inset(app);
+    Margin {
+        top: (bar.margin + bar.height) as i32 - inset,
+        right: -inset,
+        ..Margin::default()
+    }
 }
 
 /// Surface size for the current menu state.
 pub fn menu_size(app: &App) -> LayerSize {
+    let inset = u32::from(crate::surfaces::shadow_margin(&app.theme)) * 2;
     LayerSize::px(
-        u32::from(crate::surfaces::menu::WIDTH),
-        u32::from(crate::surfaces::menu::surface_height(&app.menu)).max(1),
+        u32::from(crate::surfaces::menu::WIDTH) + inset,
+        u32::from(crate::surfaces::menu::surface_height(&app.menu)).max(1) + inset,
     )
 }
 
 /// Surface size for the current tab and lyrics mode.
 pub fn panel_size(app: &App) -> LayerSize {
+    let inset = u32::from(crate::surfaces::shadow_margin(&app.theme)) * 2;
     LayerSize::px(
-        app.cfg.island.width_expanded.max(1),
-        u32::from(app.panel.height()).max(1),
+        app.cfg.island.width_expanded.max(1) + inset,
+        u32::from(app.panel.height()).max(1) + inset,
     )
 }
 
@@ -291,10 +327,7 @@ fn panel_settings(app: &App) -> NewLayerShellSettings {
         layer: Layer::Overlay,
         anchor: Anchor::Top,
         exclusive_zone: Some(-1),
-        margin: Some(Margin {
-            top: (bar.margin + bar.height) as i32,
-            ..Margin::default()
-        }),
+        margin: Some(panel_margin(app)),
         keyboard_interactivity: KeyboardInteractivity::Exclusive,
         output_option: output_option(&bar.output),
         events_transparent: false,
@@ -329,10 +362,7 @@ fn menu_settings(app: &App) -> NewLayerShellSettings {
         layer: Layer::Overlay,
         anchor: Anchor::Top | Anchor::Right,
         exclusive_zone: Some(-1),
-        margin: Some(Margin {
-            top: (bar.margin + bar.height) as i32,
-            ..Margin::default()
-        }),
+        margin: Some(menu_margin(app)),
         keyboard_interactivity: KeyboardInteractivity::Exclusive,
         output_option: output_option(&bar.output),
         events_transparent: false,
@@ -496,7 +526,7 @@ mod tests {
         let (panel, scrim, _menu) = test_settings(&app);
         assert_eq!(panel.exclusive_zone, Some(-1));
         assert_eq!(scrim.exclusive_zone, Some(-1));
-        assert_eq!(panel.margin.map(|margin| margin.top), Some(44));
+        assert_eq!(panel.margin.map(|margin| margin.top), Some(28));
         assert_eq!(scrim.margin.map(|margin| margin.top), Some(44));
         assert_eq!(panel.layer, Layer::Overlay);
         assert_eq!(scrim.layer, Layer::Top);
@@ -516,9 +546,9 @@ mod tests {
         app.menu = crate::views::right::power::menu(&app);
         let (_, _, menu) = test_settings(&app);
         assert_eq!(menu.anchor, Anchor::Top | Anchor::Right);
-        assert_eq!(menu.size, LayerSize::px(280, 24 + 5 * 36));
-        assert_eq!(menu.margin.map(|margin| margin.top), Some(44));
-        assert_eq!(menu.margin.map(|margin| margin.right), Some(0));
+        assert_eq!(menu.size, LayerSize::px(280 + 32, 24 + 5 * 36 + 32));
+        assert_eq!(menu.margin.map(|margin| margin.top), Some(28));
+        assert_eq!(menu.margin.map(|margin| margin.right), Some(-16));
         assert_eq!(menu.exclusive_zone, Some(-1));
         assert_eq!(menu.layer, Layer::Overlay);
         assert_eq!(
@@ -536,5 +566,53 @@ mod tests {
         let with_slider = menu_size(&app);
         app.menu.slider = None;
         assert_ne!(with_slider, menu_size(&app));
+    }
+
+    #[test]
+    fn shadowed_panel_and_menu_reserve_the_shadow_margin() {
+        let app = App::new(Config::default());
+        let inset = u32::from(crate::surfaces::SHADOW_MARGIN);
+
+        assert_eq!(
+            panel_size(&app),
+            LayerSize::px(
+                app.cfg.island.width_expanded + inset * 2,
+                u32::from(app.panel.height()) + inset * 2,
+            )
+        );
+        assert_eq!(panel_margin(&app).top, 44 - inset as i32);
+
+        assert_eq!(
+            menu_size(&app),
+            LayerSize::px(
+                u32::from(crate::surfaces::menu::WIDTH) + inset * 2,
+                u32::from(crate::surfaces::menu::surface_height(&app.menu)) + inset * 2,
+            )
+        );
+        assert_eq!(menu_margin(&app).top, 44 - inset as i32);
+        assert_eq!(menu_margin(&app).right, -(inset as i32));
+    }
+
+    #[test]
+    fn shell_shadows_off_restores_the_old_size_and_margins() {
+        let mut cfg = Config::default();
+        cfg.appearance.windows.shell_shadows = false;
+        let app = App::new(cfg);
+
+        assert_eq!(
+            panel_size(&app),
+            LayerSize::px(app.cfg.island.width_expanded, u32::from(app.panel.height()),)
+        );
+        assert_eq!(panel_margin(&app).top, 44);
+
+        assert_eq!(
+            menu_size(&app),
+            LayerSize::px(
+                u32::from(crate::surfaces::menu::WIDTH),
+                u32::from(crate::surfaces::menu::surface_height(&app.menu)),
+            )
+        );
+        assert_eq!(menu_margin(&app).top, 44);
+        assert_eq!(menu_margin(&app).right, 0);
     }
 }

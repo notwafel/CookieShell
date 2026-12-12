@@ -1,9 +1,9 @@
-//! A configured [`Shape`] drawn in a square canvas, with its outline cached.
+//! A configured [`Shape`] drawn in a canvas, with its outline cached.
 
 use std::cell::Cell;
 
 use iced::widget::canvas::{self, Canvas, Geometry};
-use iced::{Color, Element, Rectangle, Renderer, mouse};
+use iced::{Color, Element, Length, Rectangle, Renderer, Vector, mouse};
 
 use crate::theme::shape::Shape;
 
@@ -12,6 +12,14 @@ pub fn shape_view<'a, M: 'a>(shape: Shape, size: f32, color: Color) -> Element<'
     Canvas::new(ShapeCanvas { shape, color })
         .width(size)
         .height(size)
+        .into()
+}
+
+/// A shape filling a row of `height`; used as a stack layer behind text.
+pub fn shape_fill<'a, M: 'a>(shape: Shape, height: f32, color: Color) -> Element<'a, M> {
+    Canvas::new(ShapeCanvas { shape, color })
+        .width(Length::Fill)
+        .height(Length::Fixed(height))
         .into()
 }
 
@@ -44,8 +52,12 @@ impl<M> canvas::Program<M> for ShapeCanvas {
             state.color.set(Some(self.color));
         }
         let size = bounds.width.min(bounds.height);
+        let offset = Vector::new((bounds.width - size) / 2.0, (bounds.height - size) / 2.0);
         vec![state.cache.draw(renderer, bounds.size(), |frame| {
-            self.shape.draw(frame, size, self.color);
+            frame.with_save(|frame| {
+                frame.translate(offset);
+                self.shape.draw(frame, size, self.color);
+            });
         })]
     }
 }
@@ -58,6 +70,7 @@ mod tests {
     fn builds_for_every_shape() {
         for shape in Shape::ALL {
             let _: Element<'_, ()> = shape_view(*shape, 24.0, Color::WHITE);
+            let _: Element<'_, ()> = shape_fill(*shape, 24.0, Color::WHITE);
         }
     }
 }

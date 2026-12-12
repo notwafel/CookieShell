@@ -51,12 +51,26 @@ fn parse_env(text: &str) -> Vec<(String, String)> {
     vars
 }
 
-/// Strip one pair of double quotes and backslash escapes.
+/// Strip one pair of quotes; double quotes and bare values unescape, single
+/// quotes stay literal (as in a shell).
 fn unquote(value: &str) -> String {
-    let value = value
+    if let Some(inner) = value
         .strip_prefix('"')
         .and_then(|value| value.strip_suffix('"'))
-        .unwrap_or(value);
+    {
+        return unescape(inner);
+    }
+    if let Some(inner) = value
+        .strip_prefix('\'')
+        .and_then(|value| value.strip_suffix('\''))
+    {
+        return inner.to_owned();
+    }
+    unescape(value)
+}
+
+/// Resolve backslash escapes.
+fn unescape(value: &str) -> String {
     let mut unescaped = String::with_capacity(value.len());
     let mut chars = value.chars();
     while let Some(ch) = chars.next() {
@@ -208,6 +222,17 @@ mod tests {
         assert_eq!(
             cursor_env_from(&path),
             vec![("XCURSOR_THEME".to_owned(), "a\"b".to_owned())]
+        );
+    }
+
+    #[test]
+    fn cursor_env_keeps_single_quoted_values_literal() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("env");
+        std::fs::write(&path, "export XCURSOR_THEME='a\\\\b'\n").unwrap();
+        assert_eq!(
+            cursor_env_from(&path),
+            vec![("XCURSOR_THEME".to_owned(), "a\\\\b".to_owned())]
         );
     }
 

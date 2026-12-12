@@ -1,6 +1,6 @@
 //! Collapsed island: date, clock, weather and volume.
 
-use iced::widget::{container, mouse_area, row, stack, text};
+use iced::widget::{Stack, container, mouse_area, row, text};
 use iced::{Alignment, Background, Border, Color, Element, Length};
 
 use crate::app::{App, Message};
@@ -10,7 +10,7 @@ use crate::services::mpris::{self, Playback};
 use crate::surfaces::menu::{MenuEntry, MenuKind, MenuState};
 use crate::theme::{FontKind, Theme};
 use crate::widgets::icon::{self, VOLUME};
-use crate::widgets::shape_view;
+use crate::widgets::shape_fill;
 
 /// Assemble the island view model from app state. Hidden modules become
 /// `None`, so the row keeps its height instead of collapsing to an empty part.
@@ -105,29 +105,32 @@ pub fn collapsed<'a>(model: &IslandModel, theme: &'a Theme) -> Element<'a, Messa
     .into()
 }
 
-/// Weather readout over the configured shape; the shape is a low-alpha badge
-/// behind the label so the text stays readable.
+/// Weather readout over the configured shape; the label is the stack base so
+/// it keeps its natural width, and the low-alpha badge sits under it.
 fn weather_label<'a>(label: String, size: f32, theme: &Theme) -> Element<'a, Message> {
-    let badge = size * 1.6;
-    let background = shape_view(
+    let height = badge_height(size);
+    let text = container(
+        text(label)
+            .size(size)
+            .font(theme.font(FontKind::Text))
+            .color(theme.palette.muted),
+    )
+    .center_y(height);
+    let badge = shape_fill(
         theme.shape,
-        badge,
+        height,
         Color {
             a: 0.12,
             ..theme.palette.accent
         },
     );
-    stack![
-        background,
-        container(
-            text(label)
-                .size(size)
-                .font(theme.font(FontKind::Text))
-                .color(theme.palette.muted)
-        )
-        .center_y(badge),
-    ]
-    .into()
+
+    Stack::new().push(text).push_under(badge).into()
+}
+
+/// Height of the weather badge; the label's width still sizes the stack.
+fn badge_height(text_size: f32) -> f32 {
+    text_size * 1.6
 }
 
 /// Right-click quick menu: Play/Pause while a player exists, then Mute.

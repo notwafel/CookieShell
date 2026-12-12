@@ -25,10 +25,22 @@ pub fn view(app: &App) -> Element<'_, Message> {
         ));
     }
 
-    container(column![tabs, tabs::view(app, app.panel.tab)].spacing(10))
+    let inset = super::shadow_margin(theme);
+    let surface = container(column![tabs, tabs::view(app, app.panel.tab)].spacing(10))
         .padding(theme.metrics.bar_padding as u16)
         .width(Length::Fill)
         .height(Length::Fixed(f32::from(app.panel.height())))
-        .style(move |_| super::surface_style(theme, theme.window_style.shell_panels))
+        .style(move |_| {
+            super::surface_style(
+                theme,
+                theme.window_style.shell_panels,
+                super::SHADOW_MARGIN as f32,
+            )
+        });
+
+    container(surface)
+        .padding(inset)
+        .width(Length::Fill)
+        .height(Length::Fill)
         .into()
 }

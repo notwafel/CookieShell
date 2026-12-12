@@ -11,4 +11,4 @@ pub mod wave;
 pub use card::{card, card_width};
 pub use icon::icon;
 pub use pill::pill;
-pub use shape::shape_view;
+pub use shape::{shape_fill, shape_view};

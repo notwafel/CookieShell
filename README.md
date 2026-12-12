@@ -210,11 +210,11 @@ Strony:
 - **Home** — motyw, stan shella (działa/nie działa, wersja, liczba desktopów), skróty i wskazówka.
 - **Appearance**:
   - **Themes** — 40 stałych palet oraz `dynamic`, czyli akcent liczony z tapety podanej w `[appearance.colors] wallpaper`.
-  - **Fonts** — rodziny z `fc-list` dla tytułów, tekstu, opisów, liczb, monospace i ikon; globalna skala 80–140%.
+  - **Fonts** — rodziny z `fc-list` dla tytułów, tekstu, opisów, liczb, monospace i ikon; globalna skala 80–140%. `rounded_letters` działa na razie tylko w aplikacji ustawień.
   - **Shapes** — 36 kształtów awatara, ikony pogody i okładki muzyki oraz mnożnik promieni 0.5–2.0.
-  - **Components** — ikony w przełącznikach, grubość slidera i falisty progress.
-  - **Cursors** — motyw z `~/.icons`, `~/.local/share/icons` i `/usr/share/icons` oraz rozmiar 16–48. Zapis trafia do `~/.config/cookieshell/env`; pełne zastosowanie wymaga wylogowania i ponownego zalogowania.
-  - **Windows** — obramowanie, promień i cienie okien CookieShella oraz cienie jego powierzchni. Ramki innych aplikacji rysuje driftwm.
+  - **Components** — ikony w przełącznikach, grubość slidera i falisty progress. `icons_in_switches` działa na razie tylko w aplikacji ustawień.
+  - **Cursors** — motyw z `~/.icons`, `~/.local/share/icons` i `/usr/share/icons` oraz rozmiar 16–48. Zapis trafia do `~/.config/cookieshell/env`; shell czyta go raz na start i przekazuje zmienne nowo uruchamianym procesom, więc zmiana wymaga restartu shella. `unset` tylko pomija zmienną — odziedziczona wartość zostaje. Pełne zastosowanie wymaga wylogowania i ponownego zalogowania.
+  - **Windows** — obramowanie, promień i cienie okien CookieShella oraz cienie jego powierzchni. Domyślnie panel, menu i karty mają promień 16 px i obramowanie 0 px z `[appearance.windows]`. `shell_bar` nie ma efektu (bar jest przy krawędzi ekranu), a `shell_notifications` — bo shell nie ma powierzchni powiadomień. Ramki innych aplikacji rysuje driftwm.
 - **Desktop**:
   - **Terminal** — powłoka (fish/zsh/bash), podgląd z prawdziwego `hostinfo` i preset Fastfetch (logo, zakres info, etykiety, kolory motywu). Generuje `~/.config/fastfetch/config.jsonc` i dokleja oznaczony blok do rc wybranej powłoki.
   - **Infinity Desktop** — tryb canvas/fixed, snap back, promień aktywności, idle i lista desktopów.

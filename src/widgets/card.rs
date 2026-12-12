@@ -17,7 +17,8 @@ pub fn card_width<'a, M: 'a>(
     theme: &Theme,
 ) -> Element<'a, M> {
     let padding = theme.metrics.bar_padding;
-    let style = crate::surfaces::surface_style(theme, theme.window_style.shell_widgets);
+    // The card is a shell surface; keep the shared surface styling in one place.
+    let style = crate::surfaces::surface_style(theme, theme.window_style.shell_widgets, padding);
 
     container(content)
         .padding(padding)

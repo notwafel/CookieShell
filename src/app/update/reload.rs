@@ -77,7 +77,9 @@ pub fn config_reloaded(app: &mut App, cfg: Config) -> Task<Message> {
         Task::none()
     };
     super::panel::sync_width(app);
-    Task::batch([close, bar, redraw_mapped(app)])
+    let layout =
+        crate::app::surfaces::resize_panel(app).chain(crate::app::surfaces::resize_menu(app));
+    Task::batch([close, bar, layout, redraw_mapped(app)])
 }
 
 /// Whether a reload should hide the bar right now.

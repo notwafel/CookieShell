@@ -1,7 +1,26 @@
 //! Every `[appearance]` key reaches the theme.
 
 use super::*;
-use crate::config::Config;
+use crate::config::{Config, Fonts as ConfigFonts};
+
+#[test]
+fn bar_font_is_kept_until_the_appearance_text_family_is_set() {
+    let mut config = Config::default();
+    config.bar.font = "Bar Face".to_owned();
+    assert_eq!(Theme::from_config(&config).fonts.text, "Bar Face");
+
+    config.appearance.fonts.text = "Text Face".to_owned();
+    let theme = Theme::from_config(&config);
+    assert_eq!(theme.fonts.text, "Text Face");
+    assert_eq!(
+        theme.font(FontKind::Text).family,
+        iced::font::Family::Name("Text Face")
+    );
+
+    config.appearance.fonts.text = ConfigFonts::default().text;
+    config.bar.font.clear();
+    assert_eq!(Theme::from_config(&config).fonts.text, "Inter");
+}
 
 #[test]
 fn every_appearance_key_reaches_the_theme() {

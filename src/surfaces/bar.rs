@@ -15,8 +15,6 @@ pub fn view(app: &App) -> Element<'_, Message> {
     let border_width = window.border;
     let padding = theme.metrics.bar_padding as u16;
     let island = views::island::model(app);
-    let shell = window.shell();
-    let bar_height = theme.metrics.bar_height;
 
     let content = row![
         container(views::left::view(app)).width(Length::Fill),
@@ -26,6 +24,8 @@ pub fn view(app: &App) -> Element<'_, Message> {
     .align_y(Alignment::Center)
     .spacing(u32::from(padding / 2));
 
+    // The bar is edge-anchored and fills its layer surface, so a shadow would
+    // be clipped; `shell_bar` is documented as having no effect.
     container(content)
         .padding([0, padding])
         .width(Length::Fill)
@@ -37,7 +37,6 @@ pub fn view(app: &App) -> Element<'_, Message> {
                 width: border_width,
                 radius: radius.into(),
             },
-            shadow: shell.shadow(shell.bar, bar_height),
             ..container::Style::default()
         })
         .into()

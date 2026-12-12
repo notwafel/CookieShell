@@ -12,6 +12,8 @@ use crate::util::text::{human_duration, truncate_at_chars};
 use crate::widgets::{icon, pill, shape_view, slider, wave};
 
 const ART: f32 = 96.0;
+/// Shape margin inside the artwork footprint, so the row height stays at `ART`.
+const ART_MARGIN: f32 = 7.0;
 const DASH: &str = "—";
 
 /// Music tab body; nothing player-related renders without a player.
@@ -40,21 +42,22 @@ pub fn view(app: &App) -> Element<'_, Message> {
         .into()
 }
 
-/// Artwork on the configured shape; the picture keeps its round crop.
+/// Artwork on the configured shape, kept inside the 96 px footprint.
 fn art<'a>(player: &PlayerState, theme: &Theme) -> Element<'a, Message> {
+    let inner = ART - ART_MARGIN * 2.0;
     let content: Element<'a, Message> = match &player.art {
         Some(handle) => image(handle.clone())
-            .width(ART)
-            .height(ART)
+            .width(inner)
+            .height(inner)
             .content_fit(ContentFit::Cover)
             .into(),
-        None => container(Space::new()).width(ART).height(ART).into(),
+        None => container(Space::new()).width(inner).height(inner).into(),
     };
     let surface = theme.palette.bg;
 
     let artwork = container(content)
-        .width(ART)
-        .height(ART)
+        .width(inner)
+        .height(inner)
         .clip(true)
         .style(move |_| container::Style {
             background: Some(Background::Color(surface)),
@@ -64,21 +67,16 @@ fn art<'a>(player: &PlayerState, theme: &Theme) -> Element<'a, Message> {
             },
             ..container::Style::default()
         });
-    let shape_size = ART + 14.0;
     let background = shape_view(
         theme.shape,
-        shape_size,
+        ART,
         Color {
             a: 0.12,
             ..theme.palette.accent
         },
     );
 
-    stack![
-        background,
-        container(artwork).center_x(shape_size).center_y(shape_size)
-    ]
-    .into()
+    stack![background, container(artwork).center_x(ART).center_y(ART)].into()
 }
 
 fn info<'a>(player: &PlayerState, theme: &Theme) -> Element<'a, Message> {
