@@ -77,6 +77,7 @@ struct Client {
     manager: Proxy<'static>,
     properties: MessageStream,
     added: MessageStream,
+    removed: MessageStream,
 }
 
 impl Client {
@@ -105,10 +106,22 @@ impl Client {
             Some(16),
         )
         .await?;
+        let removed = MessageStream::for_match_rule(
+            MatchRule::builder()
+                .msg_type(Type::Signal)
+                .interface(OBJECT_MANAGER)?
+                .member("InterfacesRemoved")?
+                .path("/")?
+                .build(),
+            &conn,
+            Some(16),
+        )
+        .await?;
         Ok(Self {
             manager,
             properties,
             added,
+            removed,
         })
     }
 
@@ -134,6 +147,7 @@ fn stream() -> impl Stream<Item = Message> + use<> {
                 tokio::select! {
                     signal = client.properties.next() => lost = ended(signal),
                     signal = client.added.next() => lost = ended(signal),
+                    signal = client.removed.next() => lost = ended(signal),
                 }
             } else {
                 tokio::time::sleep(RECONNECT).await;

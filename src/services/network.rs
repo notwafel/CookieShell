@@ -23,10 +23,13 @@ pub const RECONNECT: Duration = Duration::from_secs(2);
 
 const NM: &str = "org.freedesktop.NetworkManager";
 const NM_PATH: &str = "/org/freedesktop/NetworkManager";
+const DEVICE: &str = "org.freedesktop.NetworkManager.Device";
 const ACTIVE: &str = "org.freedesktop.NetworkManager.Connection.Active";
 const WIRELESS: &str = "org.freedesktop.NetworkManager.Device.Wireless";
 const AP: &str = "org.freedesktop.NetworkManager.AccessPoint";
 const IP4: &str = "org.freedesktop.NetworkManager.IP4Config";
+/// `NM_DEVICE_TYPE_WIFI`.
+const DEVICE_TYPE_WIFI: u32 = 2;
 
 /// The active WiFi connection, or the radio being off.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -66,6 +69,17 @@ pub fn ipv4_from_address(bytes: &[u8]) -> Option<String> {
     }
 }
 
+/// Active connection of the first WiFi device that has one.
+///
+/// `(path, DeviceType, ActiveConnection)` triples; ethernet and VPN devices are
+/// skipped, and `/` means the WiFi device is idle.
+pub fn wifi_connection<'a>(devices: &[(&'a str, u32, &'a str)]) -> Option<&'a str> {
+    devices
+        .iter()
+        .find(|(_, kind, active)| *kind == DEVICE_TYPE_WIFI && *active != "/")
+        .map(|(_, _, active)| *active)
+}
+
 /// Watch NetworkManager; a missing bus yields `Unavailable`.
 pub fn subscription() -> Subscription<Message> {
     Subscription::run(stream)
@@ -90,20 +104,36 @@ impl Client {
             return Ok(WifiState::default());
         }
 
-        let primary: OwnedObjectPath = self.nm.get_property("PrimaryConnection").await?;
-        let state = self.active(&primary).await?;
+        let conn = self.nm.connection();
+        let devices: Vec<OwnedObjectPath> = self.nm.get_property("Devices").await?;
+        let mut entries = Vec::with_capacity(devices.len());
+        for device in devices {
+            let proxy = Proxy::new(conn, NM, device.as_str(), DEVICE).await?;
+            let kind: u32 = proxy.get_property("DeviceType").await?;
+            let active: OwnedObjectPath = proxy.get_property("ActiveConnection").await?;
+            entries.push((device, kind, active));
+        }
+        let triples: Vec<(&str, u32, &str)> = entries
+            .iter()
+            .map(|(path, kind, active)| (path.as_str(), *kind, active.as_str()))
+            .collect();
+
+        let state = match wifi_connection(&triples) {
+            Some(active) => self.active(active).await?,
+            None => WifiState::default(),
+        };
         Ok(WifiState {
             enabled: true,
             ..state
         })
     }
 
-    async fn active(&self, primary: &OwnedObjectPath) -> zbus::Result<WifiState> {
-        if primary.as_str() == "/" {
+    async fn active(&self, connection: &str) -> zbus::Result<WifiState> {
+        if connection == "/" {
             return Ok(WifiState::default());
         }
         let conn = self.nm.connection();
-        let active = Proxy::new(conn, NM, primary.as_str(), ACTIVE).await?;
+        let active = Proxy::new(conn, NM, connection, ACTIVE).await?;
         let Ok(device) = active
             .get_property::<OwnedObjectPath>("SpecificObject")
             .await
@@ -233,6 +263,7 @@ fn unavailable() -> Message {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use zbus::zvariant::{OwnedValue, Value};
 
     #[test]
     fn signal_bars_bucket_boundaries() {
@@ -267,5 +298,45 @@ mod tests {
         );
         assert_eq!(ipv4_from_address(&[10]), None);
         assert_eq!(ipv4_from_address(&[]), None);
+    }
+
+    #[test]
+    fn picks_the_active_wifi_device_over_the_primary() {
+        // Idle WiFi: no connection to follow.
+        assert_eq!(wifi_connection(&[("/dev/wifi", 2, "/")]), None);
+        // Active WiFi.
+        assert_eq!(
+            wifi_connection(&[("/dev/wifi", 2, "/conn/1")]),
+            Some("/conn/1")
+        );
+        // Ethernet primary plus an active WiFi device.
+        assert_eq!(
+            wifi_connection(&[("/dev/eth", 1, "/conn/0"), ("/dev/wifi", 2, "/conn/1"),]),
+            Some("/conn/1")
+        );
+        // No WiFi device at all.
+        assert_eq!(wifi_connection(&[("/dev/eth", 1, "/conn/0")]), None);
+        // First active WiFi device wins over an idle one.
+        assert_eq!(
+            wifi_connection(&[("/dev/wifi0", 2, "/"), ("/dev/wifi1", 2, "/conn/2"),]),
+            Some("/conn/2")
+        );
+    }
+
+    #[test]
+    fn decodes_the_ssid_payload_shape() {
+        let payload = OwnedValue::try_from(Value::from(b"home".to_vec())).unwrap();
+        let bytes = Vec::<u8>::try_from(payload).unwrap();
+        assert_eq!(decode_ssid(&bytes), "home");
+    }
+
+    #[test]
+    fn decodes_the_ip4_addresses_payload_shape() {
+        let payload = OwnedValue::try_from(Value::from(vec![vec![192u8, 168, 1, 5, 24]])).unwrap();
+        let addresses = Vec::<Vec<u8>>::try_from(payload).unwrap();
+        assert_eq!(
+            addresses.first().and_then(|entry| ipv4_from_address(entry)),
+            Some("192.168.1.5".to_owned())
+        );
     }
 }

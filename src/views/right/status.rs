@@ -19,10 +19,12 @@ pub fn wifi<'a>(state: &WifiState, theme: &Theme) -> Element<'a, Message> {
 
     let filled = signal_bars(state.strength);
     let size = super::icon_size(theme);
+    // Bars and gaps sum to `size`, so the cluster matches the off icon width.
+    let bar_width = size / 6.0;
     let mut bars = Row::new()
         .align_y(Alignment::End)
         .height(Length::Fixed(size))
-        .spacing(2);
+        .spacing(size / 9.0);
 
     for level in 1..=4u8 {
         let height = size * f32::from(level) / 5.0;
@@ -36,7 +38,7 @@ pub fn wifi<'a>(state: &WifiState, theme: &Theme) -> Element<'a, Message> {
         };
         bars = bars.push(
             container(Space::new())
-                .width(Length::Fixed(3.0))
+                .width(Length::Fixed(bar_width))
                 .height(Length::Fixed(height))
                 .style(move |_| container::Style {
                     background: Some(Background::Color(color)),
