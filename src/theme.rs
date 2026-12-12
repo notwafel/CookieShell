@@ -4,6 +4,8 @@ use iced::Color;
 
 use crate::config::{Bar, Config};
 
+pub mod palette;
+
 /// Parse `#rgb`, `#rrggbb` or `#rrggbbaa`; anything else is `None`.
 pub fn parse_color(value: &str) -> Option<Color> {
     let bytes = value.strip_prefix('#')?.as_bytes();
