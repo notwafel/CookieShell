@@ -13,7 +13,7 @@ and the driftwm autostart + SUPER+S keybinding. Safe to rerun.
 Options:
   --prefix <dir>   Install prefix (default: $HOME/.local)
   --no-build       Use target/release binaries instead of running cargo
-  --no-deps        Do not install system packages or Rust
+  --no-deps        Do not install packages, Rust or driftwm
   --no-driftwm     Do not edit the driftwm config
   --dry-run        Print every action without changing anything
   --uninstall      Remove the installed binaries and the marked driftwm entries
@@ -28,12 +28,15 @@ Paths:
 
 Dependencies: with sudo (or as root) the installer uses the distro package
 manager (pacman, apt, dnf, zypper) for the build dependencies and optional
-runtime tools, and rustup when cargo is missing. --no-deps skips this.
+runtime tools, installs Rust through rustup when cargo is missing, and
+installs driftwm when missing: from the AUR on Arch (yay/paru), otherwise
+built from source. --no-deps skips all of this.
 
-driftwm: the installer backs up the config and appends a marked autostart
-block plus a [keybindings] "mod+s" line, validating the result as TOML. If
-your driftwm version uses different keys, remove the marked block and add
-the equivalent yourself. --no-driftwm skips this.
+driftwm: the installer backs up the config and adds a marked [keybindings]
+"mod+s" line plus the cookieshell path to the top-level autostart array,
+validating the result as TOML. If your driftwm version uses different keys,
+remove the marked block and the autostart entry yourself. --no-driftwm
+skips this.
 
 Runtime dependencies (best effort):
   required   wpctl                  (PipeWire volume control)
@@ -178,7 +181,8 @@ if [ "$uninstall" -eq 1 ]; then
         fi
     done
 
-    driftwm_remove "$driftwm_config" "$dry_run" || warn "driftwm config left with the cookieshell entries"
+    driftwm_remove "$driftwm_config" "$dest" "$dry_run" \
+        || warn "driftwm config left with the cookieshell entries"
 
     if [ "$purge" -eq 1 ]; then
         for file in \
@@ -217,12 +221,12 @@ if [ "$do_deps" -eq 1 ]; then
     if package_manager="$(deps_manager)"; then
         deps_install "$package_manager" "$dry_run" \
             || die "dependency installation failed; fix it or rerun with --no-deps"
-    else
-        warn "unknown package manager; install the build dependencies manually or use --no-deps"
-    fi
-    if [ "$do_build" -eq 1 ]; then
         deps_ensure_rust "$dry_run" \
-            || die "Rust 1.85+ is required; install it or rerun with --no-deps"
+            || die "Rust 1.88+ is required; install it or rerun with --no-deps"
+        deps_install_driftwm "$package_manager" "$dry_run" \
+            || warn "driftwm was not installed; get it from https://github.com/malbiruk/driftwm"
+    else
+        warn "unknown package manager; install the build dependencies and driftwm manually or use --no-deps"
     fi
 fi
 
@@ -351,12 +355,9 @@ if [ "$do_driftwm" -eq 1 ]; then
 else
     say ""
     say "driftwm config not edited (--no-driftwm). Add:"
-    say "  $DRIFTWM_START"
-    say "  exec-once = \"$dest\""
-    say "  $DRIFTWM_END"
+    say "  autostart = [\"$dest\"]"
     say "  $KEYBIND_SECTION"
     say "  $KEYBIND_LINE"
-    say "  Verify the key names against your driftwm version."
 fi
 
 if [ "$dry_run" -eq 1 ]; then

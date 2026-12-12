@@ -12,11 +12,11 @@ driftwm IPC contract: `main` as of 2026-12-11. A missing field in the `state` re
 ./scripts/install.sh
 ```
 
-The script installs the build dependencies through the distribution package manager (`pacman`, `apt`, `dnf` or `zypper`) and Rust through `rustup` when `cargo` is missing; builds both binaries in release mode; installs `cookieshell` and `cookieshell-settings` into `~/.local/bin`; creates a default config; then adds a marked autostart block and the `SUPER+S` shortcut to the driftwm config. The driftwm config is backed up first (`.bak-<date>`) and the result is validated as TOML when `python3` has the `tomllib` module (Python 3.11+); a failed validation restores the backup.
+The script installs the build dependencies through the distribution package manager (`pacman`, `apt`, `dnf` or `zypper`), Rust through `rustup` when `cargo` is missing or older than 1.88, and driftwm when it is missing (from the AUR on Arch via `yay`/`paru`, otherwise built from source); builds both binaries in release mode; installs `cookieshell` and `cookieshell-settings` into `~/.local/bin`; creates a default config; then adds the `SUPER+S` shortcut and the cookieshell path to the driftwm autostart. The driftwm config is backed up first (`.bak-<date>`) and the result is validated as TOML when `python3` has a TOML parser (`tomllib` on 3.11+, or `tomli`); a failed validation restores the backup.
 
-Options: `--no-deps` (do not install packages or Rust), `--no-driftwm` (leave the driftwm config alone), `--dry-run`, `--prefix <dir>`, `--no-build`, `--uninstall`, `--purge`. `--help` prints everything. Installer tests: `./scripts/test-install.sh` (no Wayland or package manager needed).
+Options: `--no-deps` (do not install packages, Rust or driftwm), `--no-driftwm` (leave the driftwm config alone), `--dry-run`, `--prefix <dir>`, `--no-build`, `--uninstall`, `--purge`. `--help` prints everything. Installer tests: `./scripts/test-install.sh` (no Wayland or package manager needed).
 
-If your driftwm version uses different key names than `exec-once` and `[keybindings]`, remove the marked cookieshell block from the config and add the equivalents yourself (or use `--no-driftwm`).
+If your driftwm version uses different key names than `[keybindings]`, remove the marked cookieshell block from the config and add the equivalents yourself (or use `--no-driftwm`).
 
 ### Manual
 
@@ -29,15 +29,15 @@ install -Dm755 target/release/cookieshell-settings ~/.local/bin/cookieshell-sett
 Add the autostart and shortcut to the driftwm config yourself:
 
 ```toml
-# >>> cookieshell >>>
-exec-once = "/home/your-user/.local/bin/cookieshell"
-# <<< cookieshell <<<
+autostart = ["/home/your-user/.local/bin/cookieshell"]
 
 # >>> cookieshell keybind >>>
 [keybindings]
 "mod+s" = "spawn cookieshell-settings"
 # <<< cookieshell keybind <<<
 ```
+
+If the `autostart` array already exists, add the path to it; if `[keybindings]` already exists, add only the `"mod+s"` line.
 
 You can also start the shell from a terminal inside a Wayland session:
 
@@ -49,7 +49,9 @@ cookieshell
 
 CookieShell does not need `playerctl` — MPRIS is read directly through `zbus`. External programs are optional: a missing tool only hides the matching module (`doctor` reports `warn`).
 
-Building needs `cargo` (Rust 1.85+), `pkg-config`, Wayland, xkbcommon and D-Bus headers, and `fontconfig`. `install.sh` installs them through the distribution package manager; manually that is e.g. `base-devel pkgconf wayland libxkbcommon dbus fontconfig` (Arch), `build-essential pkg-config libwayland-dev libxkbcommon-dev libdbus-1-dev fontconfig` (Debian/Ubuntu).
+Building needs `cargo` (Rust 1.88+), `pkg-config`, Wayland, xkbcommon and D-Bus headers, and `fontconfig`. `install.sh` installs them through the distribution package manager; manually that is e.g. `base-devel pkgconf wayland libxkbcommon dbus fontconfig` (Arch), `build-essential pkg-config libwayland-dev libxkbcommon-dev libdbus-1-dev fontconfig` (Debian/Ubuntu).
+
+driftwm itself is installed by `install.sh` when missing: from the AUR (`driftwm`) on Arch when `yay` or `paru` is available, otherwise built from source (`git`, `make`, `cargo` and the driftwm build dependencies) and installed under `/usr/local`. On NixOS use the driftwm flake instead; `--no-deps` leaves driftwm alone.
 
 | Program | Package (Arch) | Used for |
 |---|---|---|

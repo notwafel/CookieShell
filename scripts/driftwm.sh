@@ -1,13 +1,12 @@
 #!/usr/bin/env bash
-# Managed edits of driftwm's config.toml: the cookieshell autostart block and
+# Managed edits of driftwm's config.toml: the cookieshell autostart entry and
 # the SUPER+S keybinding. Sourced by scripts/install.sh; defines functions only.
 #
-# Driftwm's config syntax differs between versions, so every edit is backed up
-# and re-validated as TOML (when python3 is available). A failed validation
-# restores the backup and leaves the file exactly as it was.
+# driftwm keeps autostart in a top-level `autostart = [...]` array and key
+# bindings in `[keybindings]`. Every edit is backed up and re-validated as TOML
+# (when python3 is available). A failed validation restores the backup and
+# leaves the file exactly as it was.
 
-DRIFTWM_START='# >>> cookieshell >>>'
-DRIFTWM_END='# <<< cookieshell <<<'
 KEYBIND_START='# >>> cookieshell keybind >>>'
 KEYBIND_END='# <<< cookieshell keybind <<<'
 KEYBIND_SECTION='[keybindings]'
@@ -26,8 +25,11 @@ import sys
 try:
     import tomllib
 except ModuleNotFoundError:
-    # Python < 3.11 has no TOML parser; skip the check instead of failing.
-    sys.exit(0)
+    try:
+        import tomli as tomllib
+    except ModuleNotFoundError:
+        # No TOML parser available; skip the check instead of failing.
+        sys.exit(0)
 
 with open(sys.argv[1], "rb") as handle:
     tomllib.load(handle)
@@ -59,19 +61,138 @@ _dw_has_key() {
     grep -Eq "^[[:space:]]*${key}[[:space:]]*=" "$file" 2>/dev/null
 }
 
-_dw_toml_escape() {
-    printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g'
+# Edit the top-level `autostart` array. Modes: check (print present/absent),
+# add and remove. Prints a status word on success; exits non-zero on failure.
+_dw_autostart() {
+    local file="$1"
+    local mode="$2"
+    local dest="$3"
+    command -v python3 >/dev/null 2>&1 || return 1
+    python3 - "$file" "$mode" "$dest" <<'PY'
+import re
+import sys
+
+path, mode, dest = sys.argv[1], sys.argv[2], sys.argv[3]
+quoted = '"' + dest.replace("\\", "\\\\").replace('"', '\\"') + '"'
+with open(path, "r", encoding="utf-8", newline="") as handle:
+    text = handle.read()
+
+# Locate the top-level autostart assignment: it must precede the first table.
+offset = 0
+begin = None
+in_table = False
+for line in text.splitlines(keepends=True):
+    stripped = line.lstrip()
+    if stripped.startswith("["):
+        in_table = True
+    if not in_table and re.match(r"autostart\s*=", stripped):
+        bracket = line.find("[", line.index("="))
+        if bracket != -1:
+            begin = offset + bracket
+            break
+    offset += len(line)
+
+
+def array_end(text, pos):
+    depth = 0
+    quote = None
+    i = pos
+    while i < len(text):
+        ch = text[i]
+        if quote:
+            if ch == "\\" and quote == '"':
+                i += 2
+                continue
+            if ch == quote:
+                quote = None
+        elif ch in ('"', "'"):
+            quote = ch
+        elif ch == "#":
+            newline = text.find("\n", i)
+            i = len(text) if newline == -1 else newline
+            continue
+        elif ch == "[":
+            depth += 1
+        elif ch == "]":
+            depth -= 1
+            if depth == 0:
+                return i + 1
+        i += 1
+    return -1
+
+
+if begin is None:
+    if mode == "check":
+        print("absent")
+    elif mode == "add":
+        if quoted in text:
+            print("present")
+        else:
+            with open(path, "w", encoding="utf-8", newline="") as handle:
+                handle.write("autostart = [" + quoted + "]\n\n" + text)
+            print("added")
+    elif mode == "remove":
+        print("absent")
+    else:
+        sys.exit(2)
+    sys.exit(0)
+
+end = array_end(text, begin)
+if end == -1:
+    sys.exit(1)
+inner = text[begin + 1 : end - 1]
+
+if mode == "check":
+    print("present" if quoted in inner else "absent")
+elif mode == "add":
+    if quoted in inner:
+        print("present")
+        sys.exit(0)
+    stripped = inner.strip()
+    if "\n" in inner:
+        core = inner.rstrip()
+        trailing = inner[len(core):]
+        if not core or core.endswith(","):
+            insert = "\n  " + quoted + ","
+        else:
+            insert = ",\n  " + quoted
+        inner = core + insert + trailing
+    elif not stripped:
+        inner = quoted
+    elif stripped.endswith(","):
+        inner = inner + " " + quoted
+    else:
+        inner = inner + ", " + quoted
+    with open(path, "w", encoding="utf-8", newline="") as handle:
+        handle.write(text[: begin + 1] + inner + text[end - 1 :])
+    print("added")
+elif mode == "remove":
+    if quoted not in inner:
+        print("absent")
+        sys.exit(0)
+    pos = inner.find(quoted)
+    before = inner[:pos]
+    after = inner[pos + len(quoted):]
+    if after.lstrip().startswith(","):
+        after = after.lstrip()[1:]
+    elif before.rstrip().endswith(","):
+        before = before.rstrip()[:-1]
+    inner = before + after
+    with open(path, "w", encoding="utf-8", newline="") as handle:
+        handle.write(text[: begin + 1] + inner + text[end - 1 :])
+    print("removed")
+else:
+    sys.exit(2)
+PY
 }
 
-# Top-level keys must precede the first [section]; prepend the block.
+# Top-level keys must precede the first [section]; prepend the key.
 _dw_prepend_autostart() {
     local file="$1"
     local escaped="$2"
     local tmp="$file.tmp.$$"
     {
-        printf '%s\n' "$DRIFTWM_START"
-        printf 'exec-once = "%s"\n' "$escaped"
-        printf '%s\n\n' "$DRIFTWM_END"
+        printf 'autostart = ["%s"]\n\n' "$escaped"
         cat "$file"
     } > "$tmp"
     cat "$tmp" > "$file"
@@ -116,7 +237,7 @@ _dw_insert_keybind() {
     fi
 }
 
-# Add the autostart block and keybinding when missing. Returns non-zero when a
+# Add the autostart entry and keybinding when missing. Returns non-zero when a
 # failed edit could not be rolled back cleanly.
 driftwm_apply() {
     local file="$1"
@@ -125,6 +246,7 @@ driftwm_apply() {
     local created=0
     local need_autostart
     local need_keybind
+    local state
     local backup
 
     if [ ! -e "$file" ]; then
@@ -144,12 +266,13 @@ driftwm_apply() {
     fi
 
     need_autostart=1
-    if _dw_has "$file" "$DRIFTWM_START"; then
-        need_autostart=0
-    elif _dw_has_key "$file" 'exec-once'; then
-        _dw_warn "$file already has an exec-once key; not adding the cookieshell autostart"
+    if state="$(_dw_autostart "$file" check "$dest" 2>/dev/null)"; then
+        [ "$state" = "present" ] && need_autostart=0
+    elif _dw_has_key "$file" 'autostart'; then
+        _dw_warn "$file already has an autostart key; install python3 to edit it"
         need_autostart=0
     fi
+
     need_keybind=1
     if _dw_has "$file" "$KEYBIND_LINE"; then
         need_keybind=0
@@ -165,7 +288,7 @@ driftwm_apply() {
 
     if [ "$dry" -eq 1 ]; then
         if [ "$need_autostart" -eq 1 ]; then
-            _dw_say "would add the autostart block to $file"
+            _dw_say "would add the autostart entry to $file"
         fi
         if [ "$need_keybind" -eq 1 ]; then
             _dw_say "would add $KEYBIND_LINE to $file"
@@ -179,8 +302,14 @@ driftwm_apply() {
     fi
 
     if [ "$need_autostart" -eq 1 ]; then
-        _dw_prepend_autostart "$file" "$(_dw_toml_escape "$dest")"
-        _dw_say "added the autostart block to $file"
+        if state="$(_dw_autostart "$file" add "$dest")"; then
+            _dw_say "$state the autostart entry in $file"
+        elif _dw_has_key "$file" 'autostart'; then
+            _dw_warn "could not edit the autostart array in $file; add $dest by hand"
+        else
+            _dw_prepend_autostart "$file" "$(printf '%s' "$dest" | sed 's/\\/\\\\/g; s/"/\\"/g')"
+            _dw_say "added the autostart entry to $file"
+        fi
     fi
 
     if [ "$need_keybind" -eq 1 ]; then
@@ -202,15 +331,25 @@ driftwm_apply() {
     return 0
 }
 
-# Remove our autostart and keybinding blocks, keeping every other line.
+# Remove our autostart entry and keybinding block, keeping every other line.
 driftwm_remove() {
     local file="$1"
-    local dry="${2:-0}"
+    local dest="$2"
+    local dry="${3:-0}"
     local backup
     local tmp
+    local state
     [ -f "$file" ] || return 0
-    if ! _dw_has "$file" "$DRIFTWM_START" && ! _dw_has "$file" "$KEYBIND_START"; then
+
+    state=""
+    if command -v python3 >/dev/null 2>&1; then
+        state="$(_dw_autostart "$file" check "$dest" 2>/dev/null || true)"
+    fi
+    if [ "$state" != "present" ] && ! _dw_has "$file" "$KEYBIND_START"; then
         return 0
+    fi
+    if [ "$state" != "present" ] && _dw_has_key "$file" 'autostart'; then
+        _dw_warn "could not read the autostart array in $file; remove $dest by hand"
     fi
     if [ "$dry" -eq 1 ]; then
         _dw_say "would remove the cookieshell entries from $file"
@@ -219,15 +358,25 @@ driftwm_remove() {
 
     backup="$(driftwm_backup "$file")"
     _dw_say "backed up $file -> $backup"
-    tmp="$file.tmp.$$"
-    awk -v s="$DRIFTWM_START" -v e="$DRIFTWM_END" \
-        -v ks="$KEYBIND_START" -v ke="$KEYBIND_END" '
-        $0 == s || $0 == ks { skip = 1; next }
-        $0 == e || $0 == ke { skip = 0; next }
-        !skip               { print }
-    ' "$file" > "$tmp"
-    cat "$tmp" > "$file"
-    rm -f "$tmp"
+
+    if [ "$state" = "present" ]; then
+        if _dw_autostart "$file" remove "$dest" >/dev/null; then
+            _dw_say "removed the autostart entry from $file"
+        else
+            _dw_warn "could not edit the autostart array in $file; remove $dest by hand"
+        fi
+    fi
+
+    if _dw_has "$file" "$KEYBIND_START"; then
+        tmp="$file.tmp.$$"
+        awk -v ks="$KEYBIND_START" -v ke="$KEYBIND_END" '
+            $0 == ks { skip = 1; next }
+            $0 == ke { skip = 0; next }
+            !skip    { print }
+        ' "$file" > "$tmp"
+        cat "$tmp" > "$file"
+        rm -f "$tmp"
+    fi
 
     if ! driftwm_toml_ok "$file"; then
         cat "$backup" > "$file"
