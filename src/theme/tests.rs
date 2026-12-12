@@ -1,7 +1,7 @@
 //! Theme derivation tests: colors, palette precedence and appearance fields.
 
 use super::*;
-use crate::config::Config;
+use crate::config::{Bar, Config};
 
 fn palette_color(value: &str) -> Color {
     parse_color(value).unwrap()
@@ -142,6 +142,7 @@ fn appearance_fields_reach_the_theme() {
     config.appearance.components.slider_thickness = 1.4;
     config.appearance.components.wavy_progress = false;
     config.appearance.components.progress_thickness = 7;
+    config.appearance.components.icons_in_switches = false;
     config.appearance.windows.border = 2;
     config.appearance.windows.corner_radius = 22;
     config.appearance.windows.shadow_intensity = 30;
@@ -155,6 +156,7 @@ fn appearance_fields_reach_the_theme() {
     assert_eq!(theme.slider_thickness, 1.4);
     assert!(!theme.wavy_progress);
     assert_eq!(theme.progress_thickness, 7.0);
+    assert!(!theme.icons_in_switches);
     assert_eq!(theme.window_style.border, 2.0);
     assert_eq!(theme.window_style.corner_radius, 22.0);
     assert_eq!(theme.window_style.shadow_intensity, 30.0);

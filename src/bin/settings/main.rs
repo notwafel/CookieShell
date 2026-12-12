@@ -7,6 +7,7 @@
 //! shell reads.
 
 mod app;
+mod cursors;
 mod design;
 mod font_picker;
 mod home;
@@ -15,6 +16,7 @@ mod pages;
 mod profile;
 mod rail;
 mod save;
+mod widgets;
 
 use std::process::ExitCode;
 

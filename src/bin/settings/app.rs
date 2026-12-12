@@ -1,6 +1,8 @@
 //! Settings app state, construction, view and subscriptions.
 
 mod appearance;
+mod components;
+mod cursors;
 mod fonts;
 mod messages;
 mod overlays;
@@ -58,6 +60,12 @@ pub struct Settings {
     pub dynamic_error: Option<String>,
     /// Corner multiplier last written to disk, to skip no-op commits.
     pub committed_corners: f32,
+    /// Cursor themes scanned once at startup.
+    pub cursor_themes: Vec<crate::cursors::CursorTheme>,
+    /// Slider and progress values last written to disk.
+    pub committed_slider_thickness: f32,
+    pub committed_progress_thickness: u32,
+    pub committed_cursor_size: u32,
 }
 
 impl Settings {
@@ -73,6 +81,10 @@ impl Settings {
         let avatar = read_face(&home);
         let committed_corners =
             cookieshell::theme::shape::corner_scale(config.appearance.shapes.corners);
+        let cursor_themes = crate::cursors::scan_default();
+        let committed_slider_thickness = config.appearance.components.slider_thickness;
+        let committed_progress_thickness = config.appearance.components.progress_thickness;
+        let committed_cursor_size = config.appearance.cursors.size;
         Self {
             fonts: FontsState::fallback(&theme.fonts, config.appearance.fonts.size_percent),
             config,
@@ -92,6 +104,10 @@ impl Settings {
             dynamic_path,
             dynamic_error,
             committed_corners,
+            cursor_themes,
+            committed_slider_thickness,
+            committed_progress_thickness,
+            committed_cursor_size,
         }
     }
 

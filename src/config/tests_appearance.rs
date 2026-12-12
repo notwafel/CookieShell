@@ -97,6 +97,32 @@ fn shapes_section_round_trips() {
 }
 
 #[test]
+fn components_section_round_trips() {
+    let mut config = Config::default();
+    config.appearance.components.icons_in_switches = false;
+    config.appearance.components.slider_thickness = 1.35;
+    config.appearance.components.wavy_progress = false;
+    config.appearance.components.progress_thickness = 9;
+
+    let text = toml::to_string_pretty(&config).unwrap();
+    assert!(text.contains("[appearance.components]"));
+    let parsed: Config = toml::from_str(&text).unwrap();
+    assert_eq!(parsed.appearance.components, config.appearance.components);
+}
+
+#[test]
+fn cursors_section_round_trips() {
+    let mut config = Config::default();
+    config.appearance.cursors.size = 40;
+    config.appearance.cursors.theme = "Bibata-Modern-Ice".to_owned();
+
+    let text = toml::to_string_pretty(&config).unwrap();
+    assert!(text.contains("[appearance.cursors]"));
+    let parsed: Config = toml::from_str(&text).unwrap();
+    assert_eq!(parsed.appearance.cursors, config.appearance.cursors);
+}
+
+#[test]
 fn normalized_clamps_out_of_range_values() {
     let mut config = Config::default();
     config.appearance.fonts.size_percent = 999;

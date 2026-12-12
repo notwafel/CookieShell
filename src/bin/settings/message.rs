@@ -10,6 +10,7 @@ use cookieshell::theme::FontKind;
 
 use crate::pages::Page;
 use crate::pages::appearance::AppearanceTab;
+use crate::pages::components::ComponentToggle;
 use crate::pages::fonts::FontToggle;
 
 /// Window size in logical pixels.
@@ -61,6 +62,28 @@ pub enum Message {
     /// Persist the corner multiplier after the slider release.
     CommitCorners,
     ResetShapes,
+    /// Flip the Icons-in-switches switch.
+    ComponentsToggle(ComponentToggle),
+    /// Live slider thickness while the slider moves; saved by `CommitSliderThickness`.
+    SliderThickness(f32),
+    /// Persist the slider thickness after the slider release.
+    CommitSliderThickness,
+    /// Toggle the wavy progress preview.
+    WavyProgress(bool),
+    /// Live progress thickness while the slider moves; saved by `CommitProgressThickness`.
+    ProgressThickness(f32),
+    /// Persist the progress thickness after the slider release.
+    CommitProgressThickness,
+    ResetComponents,
+    /// Live cursor size while the slider moves; saved by `CommitCursorSize`.
+    CursorSize(f32),
+    /// Persist the cursor size and rewrite the env file.
+    CommitCursorSize,
+    /// Choose a cursor theme by directory name; empty keeps the system default.
+    CursorThemeSelected(String),
+    ResetCursors,
+    /// Jump to the Shapes tab from the Components page.
+    OpenShapes,
 }
 
 /// Open the app window; the caller stores the id for `Escape`.

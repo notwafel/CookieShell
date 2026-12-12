@@ -7,6 +7,8 @@ use cookieshell::theme::Theme;
 use crate::design;
 
 pub mod appearance;
+pub mod components;
+pub mod cursors;
 pub mod fonts;
 pub mod shapes;
 pub mod themes;

@@ -60,6 +60,8 @@ pub fn view<'a>(state: &'a Settings) -> Element<'a, Message> {
         AppearanceTab::Themes => themes::view(state),
         AppearanceTab::Fonts => crate::pages::fonts::view(state),
         AppearanceTab::Shapes => crate::pages::shapes::view(state),
+        AppearanceTab::Components => crate::pages::components::view(state),
+        AppearanceTab::Cursors => crate::pages::cursors::view(state),
         tab => container(design::page_title(tab.title(), theme))
             .padding([24, 8])
             .height(Length::Fill)
