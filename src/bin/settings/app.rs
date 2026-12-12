@@ -5,6 +5,7 @@ mod fonts;
 mod messages;
 mod overlays;
 mod profile;
+mod shapes;
 mod window;
 
 use std::path::{Path, PathBuf};
@@ -55,6 +56,8 @@ pub struct Settings {
     pub dynamic_path: String,
     /// Why the last wallpaper sample failed, shown on the Dynamic card.
     pub dynamic_error: Option<String>,
+    /// Corner multiplier last written to disk, to skip no-op commits.
+    pub committed_corners: f32,
 }
 
 impl Settings {
@@ -68,6 +71,8 @@ impl Settings {
             .filter(|user| !user.is_empty())
             .unwrap_or_else(|| "user".to_owned());
         let avatar = read_face(&home);
+        let committed_corners =
+            cookieshell::theme::shape::corner_scale(config.appearance.shapes.corners);
         Self {
             fonts: FontsState::fallback(&theme.fonts, config.appearance.fonts.size_percent),
             config,
@@ -86,6 +91,7 @@ impl Settings {
             dynamic,
             dynamic_path,
             dynamic_error,
+            committed_corners,
         }
     }
 

@@ -85,6 +85,18 @@ fn font_section_round_trips() {
 }
 
 #[test]
+fn shapes_section_round_trips() {
+    let mut config = Config::default();
+    config.appearance.shapes.shape = "soft burst".to_owned();
+    config.appearance.shapes.corners = 1.35;
+
+    let text = toml::to_string_pretty(&config).unwrap();
+    assert!(text.contains("[appearance.shapes]"));
+    let parsed: Config = toml::from_str(&text).unwrap();
+    assert_eq!(parsed.appearance.shapes, config.appearance.shapes);
+}
+
+#[test]
 fn normalized_clamps_out_of_range_values() {
     let mut config = Config::default();
     config.appearance.fonts.size_percent = 999;

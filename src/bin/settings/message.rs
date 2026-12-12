@@ -54,6 +54,13 @@ pub enum Message {
     ResetFonts,
     /// Font families finished loading.
     FontsLoaded,
+    /// Choose a shape by library name.
+    ShapeSelected(String),
+    /// Live corner multiplier while the slider moves; saved by `CommitCorners`.
+    CornersChanged(f32),
+    /// Persist the corner multiplier after the slider release.
+    CommitCorners,
+    ResetShapes,
 }
 
 /// Open the app window; the caller stores the id for `Escape`.

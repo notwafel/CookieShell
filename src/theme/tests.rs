@@ -137,7 +137,7 @@ fn appearance_fields_reach_the_theme() {
     config.appearance.fonts.size_percent = 120;
     config.appearance.fonts.titles = "Fira Sans".to_owned();
     config.appearance.fonts.monospace = "Iosevka".to_owned();
-    config.appearance.shapes.shape = "cookie6".to_owned();
+    config.appearance.shapes.shape = "cookie 6".to_owned();
     config.appearance.shapes.corners = 1.5;
     config.appearance.components.slider_thickness = 1.4;
     config.appearance.components.wavy_progress = false;
@@ -150,7 +150,7 @@ fn appearance_fields_reach_the_theme() {
     assert_eq!(theme.fonts.scale, 1.2);
     assert_eq!(theme.fonts.titles, "Fira Sans");
     assert_eq!(theme.fonts.monospace, "Iosevka");
-    assert_eq!(theme.shape, "cookie6");
+    assert_eq!(theme.shape, shape::Shape::Cookie6);
     assert_eq!(theme.corners, 1.5);
     assert_eq!(theme.slider_thickness, 1.4);
     assert!(!theme.wavy_progress);
@@ -237,6 +237,24 @@ fn window_style_values_are_clamped() {
     assert_eq!(theme.window_style.shadow_intensity, 100.0);
     assert_eq!(theme.window_style.shell_intensity, 0.0);
     assert_eq!(theme.corners, 1.0);
+}
+
+#[test]
+fn card_radius_scales_with_corners_and_clamps() {
+    let mut config = Config::default();
+    config.appearance.shapes.corners = 1.0;
+    let theme = Theme::from_config(&config);
+    assert_eq!(theme.card_radius(18.0), 18.0);
+    assert_eq!(theme.card_radius(4.0), 6.0);
+
+    config.appearance.shapes.corners = 0.5;
+    let theme = Theme::from_config(&config);
+    assert_eq!(theme.card_radius(18.0), 9.0);
+
+    config.appearance.shapes.corners = 2.0;
+    let theme = Theme::from_config(&config);
+    assert_eq!(theme.card_radius(18.0), 36.0);
+    assert_eq!(theme.card_radius(40.0), 48.0);
 }
 
 #[test]

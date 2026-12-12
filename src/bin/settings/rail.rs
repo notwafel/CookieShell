@@ -1,7 +1,7 @@
 //! Rail navigation: avatar, Home, separator, Wallpaper, Appearance, Desktop.
 
-use iced::widget::{button, column, container, text, tooltip};
-use iced::{Element, Length};
+use iced::widget::{button, column, container, image, stack, text, tooltip};
+use iced::{ContentFit, Element, Length};
 
 use cookieshell::theme::Theme;
 use cookieshell::widgets::icon;
@@ -20,10 +20,10 @@ const IMAGE: &[u8] = include_bytes!("../../../assets/icons/image.svg");
 pub fn view<'a>(
     page: Page,
     user: &'a str,
-    avatar: Option<&'a iced::widget::image::Handle>,
+    handle: Option<&'a iced::widget::image::Handle>,
     theme: &'a Theme,
 ) -> Element<'a, Message> {
-    let avatar_button = button(profile::avatar(avatar, user, 44.0, theme))
+    let avatar_button = button(avatar(handle, user, theme))
         .padding(0)
         .style(design::plain_button(theme))
         .on_press(Message::OpenProfile);
@@ -42,6 +42,34 @@ pub fn view<'a>(
     .height(Length::Fill)
     .align_x(iced::Alignment::Center)
     .into()
+}
+
+/// The avatar sits on the configured shape; a picture keeps its round crop.
+fn avatar<'a>(
+    handle: Option<&'a iced::widget::image::Handle>,
+    user: &str,
+    theme: &'a Theme,
+) -> Element<'a, Message> {
+    let size = 44.0;
+    let content = 34.0;
+    let background = crate::pages::shapes::shape_view(
+        theme.shape,
+        size,
+        design::alpha(theme.palette.accent, 0.18),
+    );
+    let face: Element<'a, Message> = match handle {
+        Some(handle) => image(handle.clone())
+            .width(content)
+            .height(content)
+            .border_radius(content / 2.0)
+            .content_fit(ContentFit::Cover)
+            .into(),
+        None => text(profile::initials(user))
+            .size(content * 0.34)
+            .color(theme.palette.accent)
+            .into(),
+    };
+    stack![background, container(face).center_x(size).center_y(size)].into()
 }
 
 fn nav<'a>(

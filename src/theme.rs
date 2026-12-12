@@ -1,16 +1,13 @@
 //! Theme derived from config: parsed colors plus text and layout metrics.
-
-use std::sync::atomic::{AtomicBool, Ordering};
-
-use iced::Color;
-
 use crate::config::{Bar, Config};
+use iced::Color;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 mod color;
 pub mod dynamic;
 mod font;
 pub mod palette;
-
+pub mod shape;
 pub use color::parse_color;
 pub use font::{FontKind, font_for};
 
@@ -100,8 +97,8 @@ pub struct Theme {
     pub text: TextStyle,
     pub metrics: Metrics,
     pub fonts: Fonts,
-    /// Shape name for avatars, weather and artwork.
-    pub shape: String,
+    /// Shape for avatars, weather and artwork.
+    pub shape: shape::Shape,
     /// Corner multiplier; 1.0 is Material 3.
     pub corners: f32,
     pub slider_thickness: f32,
@@ -190,8 +187,8 @@ impl Theme {
                 monospace: appearance.fonts.monospace.clone(),
                 icons: appearance.fonts.icons.clone(),
             },
-            shape: appearance.shapes.shape.clone(),
-            corners: clamp(appearance.shapes.corners, 0.5, 2.0, 1.0),
+            shape: shape::from_name(&appearance.shapes.shape),
+            corners: shape::corner_scale(appearance.shapes.corners),
             slider_thickness: clamp(appearance.components.slider_thickness, 0.5, 2.0, 0.9),
             wavy_progress: appearance.components.wavy_progress,
             progress_thickness: appearance.components.progress_thickness.clamp(1, 12) as f32,
@@ -225,6 +222,11 @@ impl Theme {
     /// A base size scaled by `size_percent`, never below 8 px.
     pub fn text_size(&self, base: f32) -> f32 {
         (base * self.fonts.scale).max(8.0)
+    }
+
+    /// A base radius scaled by the corner multiplier, clamped to 6..=48 px.
+    pub fn card_radius(&self, base: f32) -> f32 {
+        (base * self.corners).clamp(6.0, 48.0)
     }
 }
 

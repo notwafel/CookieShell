@@ -59,6 +59,7 @@ pub fn view<'a>(state: &'a Settings) -> Element<'a, Message> {
     let body: Element<'a, Message> = match state.appearance_tab {
         AppearanceTab::Themes => themes::view(state),
         AppearanceTab::Fonts => crate::pages::fonts::view(state),
+        AppearanceTab::Shapes => crate::pages::shapes::view(state),
         tab => container(design::page_title(tab.title(), theme))
             .padding([24, 8])
             .height(Length::Fill)

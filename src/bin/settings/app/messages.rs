@@ -26,6 +26,19 @@ impl Settings {
             Message::PaletteSelected(name) => self.select_palette(name),
             Message::WallpaperChanged(path) => self.wallpaper_changed(path),
             Message::CommitWallpaper => self.commit_wallpaper(),
+            Message::ShapeSelected(name) => self.select_shape(name),
+            Message::CornersChanged(value) => {
+                self.preview_corners(value);
+                Task::none()
+            }
+            Message::CommitCorners => {
+                self.commit_corners();
+                Task::none()
+            }
+            Message::ResetShapes => {
+                self.reset_shapes();
+                Task::none()
+            }
             other => self.update_fonts(other),
         }
     }

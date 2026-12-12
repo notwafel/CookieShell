@@ -8,6 +8,7 @@ use crate::design;
 
 pub mod appearance;
 pub mod fonts;
+pub mod shapes;
 pub mod themes;
 
 /// Pages reachable from the rail; Home is the default.
