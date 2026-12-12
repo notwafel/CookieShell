@@ -161,6 +161,64 @@ fn appearance_fields_reach_the_theme() {
 }
 
 #[test]
+fn text_size_scales_with_size_percent_and_clamps() {
+    let mut config = Config::default();
+    for (percent, expected) in [(80, 8.0), (100, 10.0), (140, 14.0)] {
+        config.appearance.fonts.size_percent = percent;
+        let theme = Theme::from_config(&config);
+        assert!(
+            (theme.text_size(10.0) - expected).abs() < 0.001,
+            "{percent}%"
+        );
+    }
+    config.appearance.fonts.size_percent = 80;
+    assert_eq!(Theme::from_config(&config).text_size(2.0), 8.0);
+}
+
+#[test]
+fn font_kinds_read_their_configured_family() {
+    let mut config = Config::default();
+    let fonts = &mut config.appearance.fonts;
+    fonts.titles = "Title Face".to_owned();
+    fonts.text = "Text Face".to_owned();
+    fonts.descriptions = "Description Face".to_owned();
+    fonts.numbers = "Number Face".to_owned();
+    fonts.monospace = "Mono Face".to_owned();
+    fonts.icons = "Icon Face".to_owned();
+    let theme = Theme::from_config(&config);
+
+    assert_eq!(FontKind::Title.family(&theme.fonts), "Title Face");
+    assert_eq!(FontKind::Text.family(&theme.fonts), "Text Face");
+    assert_eq!(
+        FontKind::Description.family(&theme.fonts),
+        "Description Face"
+    );
+    assert_eq!(FontKind::Number.family(&theme.fonts), "Number Face");
+    assert_eq!(FontKind::Monospace.family(&theme.fonts), "Mono Face");
+    assert_eq!(FontKind::Icon.family(&theme.fonts), "Icon Face");
+}
+
+#[test]
+fn emphasized_headings_make_titles_semibold() {
+    let mut config = Config::default();
+    config.appearance.fonts.emphasized_headings = true;
+    let theme = Theme::from_config(&config);
+
+    assert_eq!(
+        theme.font(FontKind::Title).weight,
+        iced::font::Weight::Semibold
+    );
+    assert_eq!(
+        theme.font(FontKind::Text).weight,
+        iced::font::Weight::Normal
+    );
+    assert_eq!(
+        theme.font(FontKind::Text).family,
+        iced::font::Family::Name("Inter")
+    );
+}
+
+#[test]
 fn window_style_values_are_clamped() {
     let mut config = Config::default();
     config.appearance.windows.border = 99;

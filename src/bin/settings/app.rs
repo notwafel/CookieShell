@@ -1,9 +1,12 @@
 //! Settings app state, update and view.
 
+mod fonts;
+mod overlays;
+
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
-use iced::widget::{column, container, row, stack};
+use iced::widget::{column, container, row};
 use iced::window::Id;
 use iced::{Element, Length, Subscription, Task};
 
@@ -12,6 +15,7 @@ use cookieshell::services::hostinfo::{self, HostInfo};
 use cookieshell::theme::{Theme, resolve_dynamic};
 
 use crate::design;
+use crate::font_picker::FontPickerState;
 use crate::home;
 use crate::message::Message;
 use crate::pages::appearance::AppearanceTab;
@@ -19,6 +23,8 @@ use crate::pages::{self, Page};
 use crate::profile::{self, ProfileState};
 use crate::rail;
 use crate::save::{self, SaveState};
+
+use self::fonts::FontsState;
 
 /// Everything the settings window holds.
 pub struct Settings {
@@ -36,6 +42,9 @@ pub struct Settings {
     pub home: PathBuf,
     pub host: HostInfo,
     pub avatar: Option<iced::widget::image::Handle>,
+    /// Installed font families, loaded once per process.
+    pub fonts: FontsState,
+    pub font_picker: Option<FontPickerState>,
 }
 
 impl Settings {
@@ -48,6 +57,7 @@ impl Settings {
         let home = profile::home_dir();
         let avatar = profile::read_face(&home);
         Self {
+            fonts: FontsState::fallback(&config.appearance.fonts),
             config,
             theme,
             page: Page::default(),
@@ -60,6 +70,7 @@ impl Settings {
             home,
             host: hostinfo::read(),
             avatar,
+            font_picker: None,
         }
     }
 
@@ -125,7 +136,7 @@ impl Settings {
             Message::SaveTick => self.save_tick(),
             Message::AppearanceTab(tab) => {
                 self.appearance_tab = tab;
-                Task::none()
+                self.open_tab(tab)
             }
             Message::PaletteSelected(name) => self.select_palette(name),
             Message::WallpaperChanged(path) => {
@@ -133,7 +144,7 @@ impl Settings {
                 self.mark_dirty();
                 Task::none()
             }
-            _ => Task::none(),
+            other => self.update_fonts(other),
         }
     }
 
@@ -166,14 +177,7 @@ impl Settings {
             .width(Length::Fill)
             .height(Length::Fill)
             .into();
-        match &self.profile {
-            Some(state) => stack![
-                root,
-                profile::modal(state, &self.user, self.avatar.as_ref(), &self.theme)
-            ]
-            .into(),
-            None => root,
-        }
+        self.overlay(root)
     }
 
     pub(crate) fn subscription(&self) -> Subscription<Message> {
@@ -192,12 +196,10 @@ impl Settings {
 
     /// Escape closes the modal first, then the window.
     fn escape(&mut self) -> Task<Message> {
-        if self.profile.is_some() {
-            self.profile = None;
-            Task::none()
-        } else {
-            self.close_window()
+        if self.close_modal() {
+            return Task::none();
         }
+        self.close_window()
     }
 
     /// Close the window, flushing a pending save first. A save error keeps the

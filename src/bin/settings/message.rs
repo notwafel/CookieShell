@@ -6,8 +6,11 @@ use iced_exwlshell::actions::IcedXdgWindowSettings;
 use iced_exwlshell::reexport::{BlurOption, PixelSize};
 use iced_exwlshell::to_exwlshell_message;
 
+use cookieshell::theme::FontKind;
+
 use crate::pages::Page;
 use crate::pages::appearance::AppearanceTab;
+use crate::pages::fonts::FontToggle;
 
 /// Window size in logical pixels.
 pub const WINDOW_SIZE: (u32, u32) = (1180, 760);
@@ -35,6 +38,20 @@ pub enum Message {
     PaletteSelected(String),
     /// Edit the wallpaper path used by the `dynamic` palette.
     WallpaperChanged(String),
+    /// Live text scale while the slider moves; saved by `CommitFontSize`.
+    FontsSizeChanged(f32),
+    /// Persist the text scale after the slider release.
+    CommitFontSize,
+    /// Flip one of the Fonts switches.
+    FontsToggle(FontToggle, bool),
+    /// Open the family picker for one row.
+    OpenFontPicker(FontKind),
+    FontPickerSearch(String),
+    FontPicked(String),
+    CloseFontPicker,
+    ResetFonts,
+    /// Font families finished loading.
+    FontsLoaded,
 }
 
 /// Open the app window; the caller stores the id for `Escape`.

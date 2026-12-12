@@ -63,6 +63,28 @@ fn config_round_trips_with_every_section_edited() {
 }
 
 #[test]
+fn font_section_round_trips() {
+    let fonts = Fonts {
+        size_percent: 115,
+        emphasized_headings: true,
+        rounded_letters: true,
+        titles: "Fira Sans".to_owned(),
+        text: "Inter".to_owned(),
+        descriptions: "Inter Display".to_owned(),
+        numbers: "Inter".to_owned(),
+        monospace: "Iosevka".to_owned(),
+        icons: "JetBrainsMono Nerd Font".to_owned(),
+    };
+    let mut config = Config::default();
+    config.appearance.fonts = fonts.clone();
+
+    let text = toml::to_string_pretty(&config).unwrap();
+    assert!(text.contains("[appearance.fonts]"));
+    let parsed: Config = toml::from_str(&text).unwrap();
+    assert_eq!(parsed.appearance.fonts, fonts);
+}
+
+#[test]
 fn normalized_clamps_out_of_range_values() {
     let mut config = Config::default();
     config.appearance.fonts.size_percent = 999;

@@ -9,9 +9,11 @@ use crate::config::{Bar, Config};
 
 mod color;
 pub mod dynamic;
+mod font;
 pub mod palette;
 
 pub use color::parse_color;
+pub use font::{FontKind, font_for};
 
 /// Warn about an unknown palette once, not on every theme rebuild.
 static UNKNOWN_PALETTE_WARNED: AtomicBool = AtomicBool::new(false);
@@ -206,6 +208,21 @@ impl Theme {
                 shell_intensity: windows.shell_intensity.clamp(0, 100) as f32,
             },
         }
+    }
+
+    /// Font for `kind`; titles get semibold weight with emphasized headings.
+    pub fn font(&self, kind: FontKind) -> iced::Font {
+        let weight = if kind == FontKind::Title && self.fonts.emphasized_headings {
+            iced::font::Weight::Semibold
+        } else {
+            iced::font::Weight::Normal
+        };
+        font_for(kind.family(&self.fonts), weight)
+    }
+
+    /// A base size scaled by `size_percent`, never below 8 px.
+    pub fn text_size(&self, base: f32) -> f32 {
+        (base * self.fonts.scale).max(8.0)
     }
 }
 
