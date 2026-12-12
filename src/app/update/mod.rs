@@ -10,6 +10,7 @@ mod panel;
 mod power;
 mod services;
 mod system;
+mod tray;
 
 use iced::Task;
 
@@ -64,6 +65,20 @@ pub fn update(app: &mut App, message: Message) -> Task<Message> {
         Message::MusicSeek(fraction) => music::seek(app, fraction),
         Message::MusicArt { url, bytes } => music::art(app, url, bytes),
         Message::MusicCommand(result) => music::command(app, result),
+        Message::Tray(state) => tray::state(app, state),
+        Message::OpenTrayMenu(service) => tray::open(app, service),
+        Message::OpenTrayList => tray::open_list(app),
+        Message::TrayMenuOpened {
+            service,
+            path,
+            rows,
+        } => tray::opened(app, service, path, rows),
+        Message::TrayMenuClick { service, path, id } => tray::click(app, service, path, id),
+        Message::TrayMenuRefresh {
+            service,
+            path,
+            rows,
+        } => tray::refresh(app, service, path, rows),
         Message::Lyrics { key, result } => lyrics::state(app, key, result),
         Message::OpenPowerMenu => panel::open_power_menu(app),
         Message::OpenVolumeMenu => panel::open_volume_menu(app),

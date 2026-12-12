@@ -186,6 +186,7 @@ fn refresh_audio_menu(app: &mut App) -> Task<Message> {
             Task::none()
         }
         MenuKind::Power => Task::none(),
+        MenuKind::Tray | MenuKind::TrayList => Task::none(),
     }
 }
 

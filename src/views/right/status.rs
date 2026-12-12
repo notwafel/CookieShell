@@ -145,6 +145,7 @@ pub fn menu(app: &App) -> MenuState {
                 format!("{}%", audio.volume)
             },
         )),
+        icon: None,
         entries,
         slider: Some(audio.volume),
     }

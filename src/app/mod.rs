@@ -76,6 +76,10 @@ pub struct App {
     pub music_art: Option<(String, iced::widget::image::Handle)>,
     /// Lyrics lines, active line and scroll spring for the current track.
     pub lyrics: LyricsState,
+    /// Tray items and mode; `Unavailable` hides every tray icon.
+    pub tray: ServiceState<crate::services::tray::TrayState>,
+    /// `(service, path)` of the tray menu currently open, if any.
+    pub tray_menu: Option<(String, String)>,
     /// Contents of the open menu surface.
     pub menu: MenuState,
     /// Power action waiting for its second click within the confirm window.

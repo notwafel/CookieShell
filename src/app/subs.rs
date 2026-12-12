@@ -7,7 +7,8 @@ use iced::Subscription;
 
 use crate::ipc;
 use crate::services::{
-    ServiceState, audio, battery, bluetooth, hostinfo, lyrics, mpris, network, sysinfo, weather,
+    ServiceState, audio, battery, bluetooth, hostinfo, lyrics, mpris, network, sysinfo, tray,
+    weather,
 };
 use crate::surfaces::menu::MenuKind;
 use crate::tabs::{Tab, lyrics_mode};
@@ -40,6 +41,7 @@ impl App {
             network::subscription(),
             bluetooth::subscription(),
             battery::subscription(),
+            tray::subscription(tray::TrayMode::parse(&self.cfg.modules.tray.mode)),
             music_poll(
                 self.panel.open,
                 self.panel.tab,

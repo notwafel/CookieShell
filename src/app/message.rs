@@ -14,6 +14,7 @@ use crate::services::mpris::{self, PlayerState};
 use crate::services::network::WifiState;
 use crate::services::power;
 use crate::services::sysinfo::Snapshot;
+use crate::services::tray::{self, dbusmenu::MenuRow};
 use crate::services::weather::Weather;
 use crate::tabs::Tab;
 use crate::tabs::system::Action;
@@ -67,6 +68,30 @@ pub enum Message {
     MicMuteToggle,
     /// MPRIS player reading, or why no player answered.
     Music(ServiceState<PlayerState>),
+    /// Tray items and mode, or why the tray is unavailable.
+    Tray(ServiceState<tray::TrayState>),
+    /// Tray icon click: open that item's DBusMenu.
+    OpenTrayMenu(String),
+    /// Overflow chevron: list the tray items that did not fit.
+    OpenTrayList,
+    /// A tray layout was read; `Err` carries the failure text.
+    TrayMenuOpened {
+        service: String,
+        path: String,
+        rows: Result<Vec<MenuRow>, String>,
+    },
+    /// One tray menu row was clicked.
+    TrayMenuClick {
+        service: String,
+        path: String,
+        id: i32,
+    },
+    /// Layout re-read after a click, applied only while that menu is open.
+    TrayMenuRefresh {
+        service: String,
+        path: String,
+        rows: Result<Vec<MenuRow>, String>,
+    },
     /// 250 ms tick that advances the stored playback position.
     MusicTick,
     /// A player control from the Music tab or the island menu.
@@ -123,6 +148,9 @@ impl Message {
                 | Message::OpenPowerMenu
                 | Message::OpenVolumeMenu
                 | Message::OpenIslandMenu
+                | Message::OpenTrayMenu(_)
+                | Message::OpenTrayList
+                | Message::TrayMenuClick { .. }
                 | Message::PowerAction(_)
                 | Message::Ipc(_)
         )

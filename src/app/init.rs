@@ -46,6 +46,8 @@ impl App {
             music_seek_preview: None,
             music_art: None,
             lyrics: LyricsState::default(),
+            tray: ServiceState::Unavailable("waiting for the first sample"),
+            tray_menu: None,
             menu: MenuState::default(),
             pending_confirm: None,
             last_volume_step: None,

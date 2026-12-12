@@ -117,6 +117,7 @@ pub fn quick_menu(app: &App) -> MenuState {
         open: true,
         kind: MenuKind::Island,
         header: None,
+        icon: None,
         entries,
         slider: None,
     }

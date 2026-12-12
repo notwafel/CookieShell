@@ -64,12 +64,13 @@ pub fn open_island_menu(app: &mut App) -> Task<Message> {
     open_menu(app, views::island::quick_menu(app))
 }
 
-fn open_menu(app: &mut App, state: MenuState) -> Task<Message> {
+pub fn open_menu(app: &mut App, state: MenuState) -> Task<Message> {
     if app.feed.fullscreen().is_some() {
         return close(app);
     }
     app.pending_confirm = None;
     app.volume_preview = None;
+    app.tray_menu = None;
     app.menu = state;
     // `surfaces::open_menu` closes the panel window while `panel.open` is still
     // true; clearing the flag first would leak a mapped panel.
@@ -84,6 +85,7 @@ fn open(app: &mut App) -> Task<Message> {
     }
     app.pending_confirm = None;
     app.volume_preview = None;
+    app.tray_menu = None;
     let task = surfaces::open_panel(app);
     sync_width(app);
     task
@@ -92,6 +94,7 @@ fn open(app: &mut App) -> Task<Message> {
 fn close(app: &mut App) -> Task<Message> {
     app.panel.close();
     app.menu.open = false;
+    app.tray_menu = None;
     app.pending_confirm = None;
     app.volume_preview = None;
     sync_width(app);

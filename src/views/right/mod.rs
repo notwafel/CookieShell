@@ -4,6 +4,7 @@
 
 pub mod power;
 pub mod status;
+pub mod tray;
 
 use iced::widget::button::Status;
 use iced::widget::{Row, button};
@@ -15,9 +16,7 @@ use crate::services::network::WifiState;
 use crate::theme::Theme;
 use crate::widgets::icon;
 
-/// One tray item; Task 17 fills the list and renders it.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct TrayIcon;
+pub use tray::TrayIcon;
 
 /// Everything the right zone renders for one frame.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -30,12 +29,19 @@ pub struct RightModel {
     pub volume: Option<(u8, bool)>,
     /// `(battery percent, charging)`.
     pub battery: Option<(u8, bool)>,
-    /// Tray icons, rendered after the volume icon; empty until Task 17.
+    /// Tray icons that fit the bar, rendered after the volume icon.
     pub tray: Vec<TrayIcon>,
+    /// Tray items past `tray.max_items`; drives the overflow chevron.
+    pub tray_more: usize,
 }
 
 impl RightModel {
     pub fn from(app: &App) -> Self {
+        let tray = match &app.tray {
+            ServiceState::Ready(state) => state.items.as_slice(),
+            ServiceState::Unavailable(_) => &[],
+        };
+        let (shown, rest) = tray::visible(tray, app.cfg.modules.tray.max_items);
         Self {
             wifi: match &app.network {
                 ServiceState::Ready(network) => Some(network.clone()),
@@ -53,7 +59,8 @@ impl RightModel {
                 ServiceState::Ready(state) => Some((state.percent, state.charging)),
                 ServiceState::Unavailable(_) => None,
             },
-            tray: Vec::new(),
+            tray: shown.iter().map(TrayIcon::from_item).collect(),
+            tray_more: rest.len(),
         }
     }
 }
@@ -77,8 +84,12 @@ pub fn view(app: &App) -> Element<'_, Message> {
     if let Some((_volume, muted)) = model.volume {
         zone = zone.push(status::volume(muted, theme));
     }
-    // Tray icons render after volume; Task 17 fills `model.tray`.
-    for _icon in &model.tray {}
+    for tray_icon in &model.tray {
+        zone = zone.push(tray::button(tray_icon, theme));
+    }
+    if model.tray_more > 0 {
+        zone = zone.push(tray::chevron(theme));
+    }
     if let Some((percent, charging)) = model.battery {
         zone = zone.push(status::battery(percent, charging, theme));
     }

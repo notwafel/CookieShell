@@ -9,6 +9,7 @@ pub mod mpris;
 pub mod network;
 pub mod power;
 pub mod sysinfo;
+pub mod tray;
 pub mod weather;
 
 /// Every service task stores one of these instead of panicking on failure.

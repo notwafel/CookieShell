@@ -36,6 +36,7 @@ pub fn menu(app: &App) -> MenuState {
         open: true,
         kind: MenuKind::Power,
         header: None,
+        icon: None,
         entries,
         slider: None,
     }

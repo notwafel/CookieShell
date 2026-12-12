@@ -5,7 +5,7 @@
 
 use iced::widget::button::Status;
 use iced::widget::{Space, button, column, container, text};
-use iced::{Alignment, Background, Border, Color, Element, Length};
+use iced::{Background, Border, Color, Element, Length};
 
 use crate::app::{App, Message};
 use crate::theme::Theme;
@@ -31,6 +31,10 @@ pub enum MenuKind {
     Power,
     Volume,
     Island,
+    /// One tray item's DBusMenu.
+    Tray,
+    /// The tray overflow list.
+    TrayList,
 }
 
 /// One row of a menu.
@@ -40,6 +44,8 @@ pub struct MenuEntry {
     pub enabled: bool,
     pub danger: bool,
     pub separator: bool,
+    /// Extra left indent for flattened submenu rows.
+    pub indent: u8,
     pub on_press: Option<Message>,
 }
 
@@ -51,6 +57,7 @@ impl MenuEntry {
             enabled: on_press.is_some(),
             danger: false,
             separator: false,
+            indent: 0,
             on_press,
         }
     }
@@ -62,6 +69,7 @@ impl MenuEntry {
             enabled: false,
             danger: false,
             separator: true,
+            indent: 0,
             on_press: None,
         }
     }
@@ -79,6 +87,8 @@ pub struct MenuState {
     pub open: bool,
     pub kind: MenuKind,
     pub header: Option<(String, String)>,
+    /// Icon shown before the header text, for tray menus.
+    pub icon: Option<crate::services::tray::Icon>,
     pub entries: Vec<MenuEntry>,
     /// Volume percent when this menu hosts the volume slider.
     pub slider: Option<u8>,
@@ -121,7 +131,13 @@ pub fn surface(app: &App) -> Element<'_, Message> {
         let value = app.volume_preview.or(app.menu.slider).unwrap_or(0);
         slider::slider(value, Message::VolumePreview, Message::VolumeSet, theme)
     });
-    body(&app.menu.entries, header, slider, theme)
+    body(
+        &app.menu.entries,
+        header,
+        app.menu.icon.as_ref(),
+        slider,
+        theme,
+    )
 }
 
 /// The reusable body: header, then rows. Task 17 calls this with tray rows.
@@ -130,19 +146,20 @@ pub fn view<'a>(
     header: Option<(&'a str, &'a str)>,
     theme: &'a Theme,
 ) -> Element<'a, Message> {
-    body(entries, header, None, theme)
+    body(entries, header, None, None, theme)
 }
 
 fn body<'a>(
     entries: &'a [MenuEntry],
     header: Option<(&'a str, &'a str)>,
+    icon: Option<&'a crate::services::tray::Icon>,
     slider: Option<Element<'a, Message>>,
     theme: &'a Theme,
 ) -> Element<'a, Message> {
     let mut content = column![].width(Length::Fill).spacing(0);
 
     if let Some((title, subtitle)) = header {
-        content = content.push(header_view(title, subtitle, theme));
+        content = content.push(super::menu_header::view(title, subtitle, icon, theme));
     }
     if let Some(slider) = slider {
         content = content.push(slider);
@@ -157,24 +174,6 @@ fn body<'a>(
         .height(Length::Fill)
         .style(move |_| container_style(theme))
         .into()
-}
-
-fn header_view<'a>(title: &str, subtitle: &str, theme: &'a Theme) -> Element<'a, Message> {
-    container(
-        column![
-            text(title.to_owned())
-                .size(theme.text.size)
-                .color(theme.palette.fg),
-            text(subtitle.to_owned())
-                .size(theme.text.size - 2.0)
-                .color(theme.palette.muted),
-        ]
-        .spacing(2),
-    )
-    .width(Length::Fill)
-    .height(Length::Fixed(f32::from(HEADER_HEIGHT)))
-    .align_y(Alignment::Center)
-    .into()
 }
 
 fn entry_view<'a>(entry: &'a MenuEntry, theme: &'a Theme) -> Element<'a, Message> {
@@ -208,7 +207,7 @@ fn entry_view<'a>(entry: &'a MenuEntry, theme: &'a Theme) -> Element<'a, Message
     button(text(entry.label.clone()).size(theme.text.size).color(color))
         .width(Length::Fill)
         .height(Length::Fixed(f32::from(ROW_HEIGHT)))
-        .padding([0, 8])
+        .padding([0, 8 + u16::from(entry.indent) * 12])
         .on_press_maybe(entry.enabled.then(|| entry.on_press.clone()).flatten())
         .style(move |_theme, status| button::Style {
             background: matches!(status, Status::Hovered | Status::Pressed)
