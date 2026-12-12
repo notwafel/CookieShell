@@ -1,15 +1,16 @@
 //! Collapsed island: date, clock, weather and volume.
 
-use iced::widget::{container, mouse_area, row, text};
-use iced::{Alignment, Background, Border, Element, Length};
+use iced::widget::{container, mouse_area, row, stack, text};
+use iced::{Alignment, Background, Border, Color, Element, Length};
 
 use crate::app::{App, Message};
 use crate::model::island::{IslandModel, weather_text};
 use crate::services::ServiceState;
 use crate::services::mpris::{self, Playback};
 use crate::surfaces::menu::{MenuEntry, MenuKind, MenuState};
-use crate::theme::Theme;
+use crate::theme::{FontKind, Theme};
 use crate::widgets::icon::{self, VOLUME};
+use crate::widgets::shape_view;
 
 /// Assemble the island view model from app state. Hidden modules become
 /// `None`, so the row keeps its height instead of collapsing to an empty part.
@@ -40,6 +41,7 @@ pub fn model(app: &App) -> IslandModel {
 /// are present, so a missing module never resizes the island.
 pub fn collapsed<'a>(model: &IslandModel, theme: &'a Theme) -> Element<'a, Message> {
     let size = theme.text.size;
+    let text_size = theme.text_size(size);
     let fg = theme.palette.fg;
     let muted = theme.palette.muted;
     let bg = theme.palette.bg;
@@ -50,21 +52,30 @@ pub fn collapsed<'a>(model: &IslandModel, theme: &'a Theme) -> Element<'a, Messa
     let spacing = f32::from(padding);
 
     let mut parts = row![
-        text(model.date.clone()).size(size).color(muted),
-        text(model.time.clone()).size(size).color(fg),
+        text(model.date.clone())
+            .size(text_size)
+            .font(theme.font(FontKind::Text))
+            .color(muted),
+        text(model.time.clone())
+            .size(text_size)
+            .font(theme.font(FontKind::Number))
+            .color(fg),
     ]
     .align_y(Alignment::Center)
     .spacing(spacing);
 
     if let Some(weather) = &model.temp {
-        parts = parts.push(text(weather.clone()).size(size).color(muted));
+        parts = parts.push(weather_label(weather.clone(), text_size, theme));
     }
 
     if let Some(volume) = model.volume {
         parts = parts.push(
             row![
                 icon::icon(VOLUME, size, muted),
-                text(format!("{volume}%")).size(size).color(muted),
+                text(format!("{volume}%"))
+                    .size(text_size)
+                    .font(theme.font(FontKind::Number))
+                    .color(muted),
             ]
             .align_y(Alignment::Center)
             .spacing(4),
@@ -91,6 +102,31 @@ pub fn collapsed<'a>(model: &IslandModel, theme: &'a Theme) -> Element<'a, Messa
     )
     .on_press(Message::IslandToggle)
     .on_right_press(Message::OpenIslandMenu)
+    .into()
+}
+
+/// Weather readout over the configured shape; the shape is a low-alpha badge
+/// behind the label so the text stays readable.
+fn weather_label<'a>(label: String, size: f32, theme: &Theme) -> Element<'a, Message> {
+    let badge = size * 1.6;
+    let background = shape_view(
+        theme.shape,
+        badge,
+        Color {
+            a: 0.12,
+            ..theme.palette.accent
+        },
+    );
+    stack![
+        background,
+        container(
+            text(label)
+                .size(size)
+                .font(theme.font(FontKind::Text))
+                .color(theme.palette.muted)
+        )
+        .center_y(badge),
+    ]
     .into()
 }
 
@@ -136,163 +172,4 @@ pub fn play_label(app: &App) -> Option<&'static str> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::config::Config;
-    use crate::services::weather::Weather;
-
-    fn theme() -> Theme {
-        Theme::from_config(&Config::default())
-    }
-
-    fn sample(temp: Option<&str>, volume: Option<u8>) -> IslandModel {
-        IslandModel {
-            width: 320.0,
-            date: "Fri · 11/12".to_owned(),
-            time: "18:59".to_owned(),
-            temp: temp.map(str::to_owned),
-            volume,
-        }
-    }
-
-    fn audio(volume: u8) -> ServiceState<crate::services::audio::AudioState> {
-        ServiceState::Ready(crate::services::audio::AudioState {
-            volume,
-            muted: false,
-            mic_volume: 0,
-            mic_muted: false,
-            mic_available: false,
-        })
-    }
-
-    #[test]
-    fn builds_with_every_part_and_with_none() {
-        let full = sample(Some("Overcast 3°"), Some(45));
-        let _ = collapsed(&full, &theme());
-        let bare = sample(None, None);
-        let _ = collapsed(&bare, &theme());
-    }
-
-    #[test]
-    fn island_model_reads_clock_weather_and_volume() {
-        let mut app = App::new(Config::default());
-        app.clock_date = "Fri · 11/12".to_owned();
-        app.clock_time = "18:59".to_owned();
-        app.weather = Some(Weather {
-            temp_c: 2.6,
-            code: 3,
-            label: "Overcast".to_owned(),
-        });
-        app.audio = audio(45);
-
-        let model = model(&app);
-        assert_eq!(model.width, 320.0);
-        assert_eq!(model.date, "Fri · 11/12");
-        assert_eq!(model.time, "18:59");
-        assert_eq!(model.temp.as_deref(), Some("Overcast 3°"));
-        assert_eq!(model.volume, Some(45));
-    }
-
-    #[test]
-    fn island_model_hides_disabled_parts() {
-        let mut app = App::new(Config::default());
-        app.cfg.island.show_weather = false;
-        app.cfg.island.show_volume = false;
-        app.weather = Some(Weather {
-            temp_c: 2.6,
-            code: 3,
-            label: "Overcast".to_owned(),
-        });
-        app.audio = audio(45);
-
-        let model = model(&app);
-        assert_eq!(model.temp, None);
-        assert_eq!(model.volume, None);
-    }
-
-    #[test]
-    fn toggling_the_panel_animates_the_width() {
-        let mut app = App::new(Config::default());
-        let _ = app.update(Message::IslandToggle);
-        assert_eq!(app.island.target, 640.0);
-        let _ = app.update(Message::IslandToggle);
-        assert_eq!(app.island.target, 320.0);
-    }
-
-    #[test]
-    fn quick_menu_offers_mute_only_without_a_player() {
-        fn audio(muted: bool) -> ServiceState<crate::services::audio::AudioState> {
-            ServiceState::Ready(crate::services::audio::AudioState {
-                volume: 50,
-                muted,
-                mic_volume: 50,
-                mic_muted: false,
-                mic_available: true,
-            })
-        }
-
-        let mut app = App::new(Config::default());
-        app.audio = audio(false);
-        let menu = quick_menu(&app);
-        assert_eq!(menu.entries.len(), 1);
-        assert_eq!(menu.entries[0].label, "Mute");
-
-        app.audio = audio(true);
-        assert_eq!(quick_menu(&app).entries[0].label, "Unmute");
-    }
-
-    #[test]
-    fn quick_menu_play_pause_follows_the_player() {
-        fn audio() -> ServiceState<crate::services::audio::AudioState> {
-            ServiceState::Ready(crate::services::audio::AudioState {
-                volume: 50,
-                muted: false,
-                mic_volume: 50,
-                mic_muted: false,
-                mic_available: true,
-            })
-        }
-
-        fn player(status: Playback) -> ServiceState<crate::services::mpris::PlayerState> {
-            ServiceState::Ready(crate::services::mpris::PlayerState {
-                status,
-                title: "Song".to_owned(),
-                artist: "Band".to_owned(),
-                album: String::new(),
-                art_url: None,
-                art: None,
-                position_ms: 0,
-                length_ms: Some(60_000),
-                can_go_next: true,
-                can_go_previous: true,
-            })
-        }
-
-        let mut app = App::new(Config::default());
-        app.audio = audio();
-        app.music = player(Playback::Playing);
-        let menu = quick_menu(&app);
-        assert_eq!(menu.entries[0].label, "Pause");
-        assert!(menu.entries[1].separator);
-        assert_eq!(menu.entries[2].label, "Mute");
-        assert!(matches!(
-            menu.entries[0].on_press,
-            Some(Message::MusicAction(mpris::Command::PlayPause))
-        ));
-
-        app.music = player(Playback::Paused);
-        assert_eq!(quick_menu(&app).entries[0].label, "Play");
-
-        app.music = ServiceState::Unavailable("no player");
-        let menu = quick_menu(&app);
-        assert_eq!(menu.entries.len(), 1);
-        assert_eq!(menu.entries[0].label, "Mute");
-
-        // A player without audio keeps Play/Pause and drops the dead Mute row.
-        app.music = player(Playback::Paused);
-        app.audio = ServiceState::Unavailable("no wpctl");
-        let menu = quick_menu(&app);
-        assert_eq!(menu.entries.len(), 1);
-        assert_eq!(menu.entries[0].label, "Play");
-    }
-}
+mod tests;

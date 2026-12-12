@@ -6,6 +6,7 @@ pub(crate) use crate::ipc::proto::{OutputInfo, ScreenWindow, StateSnapshot};
 pub(crate) use iced_exwlshell::shell::ShellInfo;
 pub(crate) use std::time::{Duration, Instant};
 
+mod appearance;
 mod desktop;
 mod menus;
 mod panel;

@@ -6,7 +6,7 @@ use iced::{Alignment, Element, Length};
 use super::menu::HEADER_HEIGHT;
 use crate::app::Message;
 use crate::services::tray::Icon;
-use crate::theme::Theme;
+use crate::theme::{FontKind, Theme};
 
 pub(super) fn view<'a>(
     title: &str,
@@ -16,10 +16,12 @@ pub(super) fn view<'a>(
 ) -> Element<'a, Message> {
     let labels = column![
         text(title.to_owned())
-            .size(theme.text.size)
+            .size(theme.text_size(theme.text.size))
+            .font(theme.font(FontKind::Title))
             .color(theme.palette.fg),
         text(subtitle.to_owned())
-            .size(theme.text.size - 2.0)
+            .size(theme.text_size(theme.text.size - 2.0))
+            .font(theme.font(FontKind::Description))
             .color(theme.palette.muted),
     ]
     .spacing(2);

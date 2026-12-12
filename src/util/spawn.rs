@@ -2,11 +2,74 @@
 //! bounded command runner for the small status probes.
 
 use std::io;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::OnceLock;
 use std::time::Duration;
 
 /// Default deadline for [`run_with_timeout`].
 pub const DEFAULT_TIMEOUT: Duration = Duration::from_secs(1);
+
+/// Cursor variables for child processes, read from the env file once.
+static CURSOR_ENV: OnceLock<Vec<(String, String)>> = OnceLock::new();
+
+/// `~/.config/cookieshell/env`, the file the settings app writes.
+fn env_path() -> PathBuf {
+    crate::util::path::home_dir().join(".config/cookieshell/env")
+}
+
+/// `XCURSOR_THEME` and `XCURSOR_SIZE` from the env file; empty when missing.
+pub fn cursor_env() -> Vec<(String, String)> {
+    CURSOR_ENV
+        .get_or_init(|| cursor_env_from(&env_path()))
+        .clone()
+}
+
+/// Parse `export XCURSOR_*=...` lines; `unset` and other keys are skipped.
+fn cursor_env_from(path: &Path) -> Vec<(String, String)> {
+    std::fs::read_to_string(path).map_or_else(|_| Vec::new(), |text| parse_env(&text))
+}
+
+fn parse_env(text: &str) -> Vec<(String, String)> {
+    let mut vars = Vec::new();
+    for line in text.lines() {
+        let Some(rest) = line.trim().strip_prefix("export ") else {
+            continue;
+        };
+        let Some((key, value)) = rest.split_once('=') else {
+            continue;
+        };
+        let key = key.trim();
+        if !matches!(key, "XCURSOR_THEME" | "XCURSOR_SIZE") {
+            continue;
+        }
+        let value = unquote(value.trim());
+        if !value.is_empty() {
+            vars.push((key.to_owned(), value));
+        }
+    }
+    vars
+}
+
+/// Strip one pair of double quotes and backslash escapes.
+fn unquote(value: &str) -> String {
+    let value = value
+        .strip_prefix('"')
+        .and_then(|value| value.strip_suffix('"'))
+        .unwrap_or(value);
+    let mut unescaped = String::with_capacity(value.len());
+    let mut chars = value.chars();
+    while let Some(ch) = chars.next() {
+        if ch == '\\' {
+            if let Some(next) = chars.next() {
+                unescaped.push(next);
+            }
+        } else {
+            unescaped.push(ch);
+        }
+    }
+    unescaped
+}
 
 /// Spawn `program` with no inherited stdio and reap it in a detached thread.
 ///
@@ -16,6 +79,7 @@ pub const DEFAULT_TIMEOUT: Duration = Duration::from_secs(1);
 pub fn spawn_detached(program: &str, args: &[&str]) -> io::Result<()> {
     let mut child = Command::new(program)
         .args(args)
+        .envs(cursor_env())
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
@@ -106,6 +170,52 @@ pub fn terminal_argv(terminal: Option<&str>, command: &str) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cursor_env_parses_exports() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("env");
+        std::fs::write(
+            &path,
+            "# Generated\nexport XCURSOR_THEME=\"Bibata\"\nexport XCURSOR_SIZE=24\n",
+        )
+        .unwrap();
+        assert_eq!(
+            cursor_env_from(&path),
+            vec![
+                ("XCURSOR_THEME".to_owned(), "Bibata".to_owned()),
+                ("XCURSOR_SIZE".to_owned(), "24".to_owned()),
+            ]
+        );
+    }
+
+    #[test]
+    fn cursor_env_drops_an_unset_theme() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("env");
+        std::fs::write(&path, "unset XCURSOR_THEME\nexport XCURSOR_SIZE=32\n").unwrap();
+        assert_eq!(
+            cursor_env_from(&path),
+            vec![("XCURSOR_SIZE".to_owned(), "32".to_owned())]
+        );
+    }
+
+    #[test]
+    fn cursor_env_unescapes_quoted_values() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("env");
+        std::fs::write(&path, "export XCURSOR_THEME=\"a\\\"b\"\n").unwrap();
+        assert_eq!(
+            cursor_env_from(&path),
+            vec![("XCURSOR_THEME".to_owned(), "a\"b".to_owned())]
+        );
+    }
+
+    #[test]
+    fn missing_env_file_is_empty() {
+        let dir = tempfile::tempdir().unwrap();
+        assert!(cursor_env_from(&dir.path().join("absent")).is_empty());
+    }
 
     #[test]
     fn terminal_argv_honors_the_environment() {

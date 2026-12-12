@@ -6,7 +6,7 @@ use iced::{Alignment, Background, Color, Element, Length};
 use crate::app::{App, Message};
 use crate::model::desktops::{DesktopState, DesktopView};
 use crate::model::feed::FeedState;
-use crate::theme::Theme;
+use crate::theme::{FontKind, Theme};
 use crate::util::text::truncate_at_chars;
 use crate::widgets::icon::{self, ARCH};
 use crate::widgets::pill;
@@ -41,6 +41,7 @@ pub fn view(app: &App) -> Element<'_, Message> {
         app.cfg.desktops.max_title_chars,
     );
     let spacing = u32::from((theme.metrics.bar_padding as u16) / 2);
+    let size = theme.text_size(theme.text.size);
 
     let mut zone = Row::new()
         .align_y(Alignment::Center)
@@ -51,7 +52,8 @@ pub fn view(app: &App) -> Element<'_, Message> {
     if model.offline {
         zone = zone.push(
             text("no driftwm")
-                .size(theme.text.size)
+                .size(size)
+                .font(theme.font(FontKind::Text))
                 .color(theme.palette.muted),
         );
     } else if !model.desktops.is_empty() {
@@ -65,7 +67,8 @@ pub fn view(app: &App) -> Element<'_, Message> {
     if let Some(title) = &model.title {
         zone = zone.push(divider(theme.palette.border)).push(
             text(title.clone())
-                .size(theme.text.size)
+                .size(size)
+                .font(theme.font(FontKind::Title))
                 .color(theme.palette.fg),
         );
     }
@@ -84,30 +87,33 @@ fn desktop_pill<'a>(desktop: &DesktopView, show: &str, theme: &Theme) -> Element
     } else {
         theme.palette.muted
     };
+    let size = theme.text_size(theme.text.size);
 
     let mut content = Row::new().align_y(Alignment::Center).spacing(4).push(
         text(desktop.label.clone())
-            .size(theme.text.size)
+            .size(size)
+            .font(theme.font(FontKind::Text))
             .color(color),
     );
     match show {
         "count" => {
             content = content.push(
                 text(format!("·{}", desktop.occupied))
-                    .size(theme.text.size)
+                    .size(size)
+                    .font(theme.font(FontKind::Number))
                     .color(color),
             );
         }
         "dots" => {
             for _ in 0..desktop.occupied.min(3) {
-                content = content.push(text("•").size(9.0).color(color));
+                content = content.push(text("•").size(theme.text_size(9.0)).color(color));
             }
         }
         "icons" => {
             for app in desktop.apps.iter().take(4) {
                 content = content.push(match icon::app_icon(app) {
                     Some(bytes) => icon::icon(bytes, 10.0, color),
-                    None => text("•").size(9.0).color(color).into(),
+                    None => text("•").size(theme.text_size(9.0)).color(color).into(),
                 });
             }
         }

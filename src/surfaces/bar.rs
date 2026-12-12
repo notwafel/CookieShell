@@ -10,9 +10,13 @@ pub fn view(app: &App) -> Element<'_, Message> {
     let theme = &app.theme;
     let bg = theme.palette.bg;
     let border = theme.palette.border;
-    let radius = theme.metrics.bar_radius;
+    let window = &theme.window_style;
+    let radius = window.corner_radius;
+    let border_width = window.border;
     let padding = theme.metrics.bar_padding as u16;
     let island = views::island::model(app);
+    let shell = window.shell();
+    let bar_height = theme.metrics.bar_height;
 
     let content = row![
         container(views::left::view(app)).width(Length::Fill),
@@ -30,9 +34,10 @@ pub fn view(app: &App) -> Element<'_, Message> {
             background: Some(Background::Color(bg)),
             border: Border {
                 color: border,
-                width: 1.0,
+                width: border_width,
                 radius: radius.into(),
             },
+            shadow: shell.shadow(shell.bar, bar_height),
             ..container::Style::default()
         })
         .into()

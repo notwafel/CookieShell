@@ -1,7 +1,7 @@
 //! Music tab: artwork, track facts, progress bar and player controls.
 
 use iced::widget::button::Status;
-use iced::widget::{Space, button, column, container, image, row, scrollable, text};
+use iced::widget::{Space, button, column, container, image, row, scrollable, stack, text};
 use iced::{Alignment, Background, Border, Color, ContentFit, Element, Length};
 
 use crate::app::{App, Message};
@@ -9,7 +9,7 @@ use crate::services::ServiceState;
 use crate::services::mpris::{Command, Playback, PlayerState};
 use crate::theme::Theme;
 use crate::util::text::{human_duration, truncate_at_chars};
-use crate::widgets::{icon, pill, slider};
+use crate::widgets::{icon, pill, shape_view, slider, wave};
 
 const ART: f32 = 96.0;
 const DASH: &str = "—";
@@ -40,7 +40,7 @@ pub fn view(app: &App) -> Element<'_, Message> {
         .into()
 }
 
-/// Rounded artwork, or a plain surface square while it loads.
+/// Artwork on the configured shape; the picture keeps its round crop.
 fn art<'a>(player: &PlayerState, theme: &Theme) -> Element<'a, Message> {
     let content: Element<'a, Message> = match &player.art {
         Some(handle) => image(handle.clone())
@@ -52,7 +52,7 @@ fn art<'a>(player: &PlayerState, theme: &Theme) -> Element<'a, Message> {
     };
     let surface = theme.palette.bg;
 
-    container(content)
+    let artwork = container(content)
         .width(ART)
         .height(ART)
         .clip(true)
@@ -63,8 +63,22 @@ fn art<'a>(player: &PlayerState, theme: &Theme) -> Element<'a, Message> {
                 ..Border::default()
             },
             ..container::Style::default()
-        })
-        .into()
+        });
+    let shape_size = ART + 14.0;
+    let background = shape_view(
+        theme.shape,
+        shape_size,
+        Color {
+            a: 0.12,
+            ..theme.palette.accent
+        },
+    );
+
+    stack![
+        background,
+        container(artwork).center_x(shape_size).center_y(shape_size)
+    ]
+    .into()
 }
 
 fn info<'a>(player: &PlayerState, theme: &Theme) -> Element<'a, Message> {
@@ -108,12 +122,13 @@ fn progress<'a>(player: &PlayerState, preview: Option<f32>, theme: &Theme) -> El
         || progress_percent(player.position_ms, player.length_ms),
         |fraction| (fraction.clamp(0.0, 1.0) * 100.0).round() as u8,
     );
-    let bar = slider::slider(
-        value,
-        |value| Message::MusicSeekPreview(f32::from(value) / 100.0),
-        |value| Message::MusicSeek(f32::from(value) / 100.0),
-        theme,
-    );
+    let on_drag = |value: u8| Message::MusicSeekPreview(f32::from(value) / 100.0);
+    let on_release = |value: u8| Message::MusicSeek(f32::from(value) / 100.0);
+    let bar = if theme.wavy_progress {
+        wave::progress(value, theme, on_drag, on_release)
+    } else {
+        slider::slider(value, on_drag, on_release, theme)
+    };
 
     row![
         text(elapsed)

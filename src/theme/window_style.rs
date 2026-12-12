@@ -2,6 +2,8 @@
 
 use crate::config::Windows as WindowsConfig;
 
+use iced::{Color, Shadow, Vector};
+
 /// CookieShell window borders, corners and shadows.
 #[derive(Debug, Clone, PartialEq)]
 pub struct WindowStyle {
@@ -40,6 +42,24 @@ impl ShellShadows {
     /// Whether any shell surface would draw a shadow.
     pub fn any(&self) -> bool {
         self.bar || self.panels || self.widgets || self.notifications
+    }
+
+    /// Shadow for one shell surface; `enabled` is its sub-toggle, already gated
+    /// by the master switch. A disabled surface gets a transparent shadow so
+    /// callers can assign it unconditionally.
+    pub fn shadow(&self, enabled: bool, margin: f32) -> Shadow {
+        if !enabled {
+            return Shadow::default();
+        }
+        let (offset, blur) = WindowStyle::shadow_geometry(self.thickness, margin);
+        Shadow {
+            color: Color {
+                a: self.alpha(),
+                ..Color::BLACK
+            },
+            offset: Vector::new(0.0, offset),
+            blur_radius: blur,
+        }
     }
 }
 
@@ -259,5 +279,20 @@ mod tests {
         let shell = style.shell();
         assert!(shell.any());
         assert!((shell.alpha() - 0.2025).abs() < 0.0001);
+    }
+
+    #[test]
+    fn shell_shadow_follows_its_sub_toggle() {
+        let mut config = windows();
+        config.shell_shadows = true;
+        config.shell_panels = false;
+        let style = resolve(&config);
+        let shell = style.shell();
+        assert_eq!(shell.shadow(shell.panels, 12.0).color.a, 0.0);
+
+        config.shell_panels = true;
+        let style = resolve(&config);
+        let shell = style.shell();
+        assert!(shell.shadow(shell.panels, 12.0).color.a > 0.0);
     }
 }

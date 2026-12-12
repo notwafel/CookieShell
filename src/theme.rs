@@ -71,3 +71,6 @@ pub struct Metrics {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+#[path = "theme/tests_appearance.rs"]
+mod tests_appearance;

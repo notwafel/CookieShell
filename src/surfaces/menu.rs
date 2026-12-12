@@ -8,7 +8,7 @@ use iced::widget::{Space, button, column, container, text};
 use iced::{Background, Border, Color, Element, Length};
 
 use crate::app::{App, Message};
-use crate::theme::Theme;
+use crate::theme::{FontKind, Theme};
 use crate::widgets::slider;
 
 /// Menu surface width in logical pixels.
@@ -172,7 +172,7 @@ fn body<'a>(
         .padding(PADDING / 2)
         .width(Length::Fill)
         .height(Length::Fill)
-        .style(move |_| container_style(theme))
+        .style(move |_| super::surface_style(theme, theme.window_style.shell_panels))
         .into()
 }
 
@@ -204,32 +204,24 @@ fn entry_view<'a>(entry: &'a MenuEntry, theme: &'a Theme) -> Element<'a, Message
         ..theme.palette.fg
     };
 
-    button(text(entry.label.clone()).size(theme.text.size).color(color))
-        .width(Length::Fill)
-        .height(Length::Fixed(f32::from(ROW_HEIGHT)))
-        .padding([0, 8 + u16::from(entry.indent) * 12])
-        .on_press_maybe(entry.enabled.then(|| entry.on_press.clone()).flatten())
-        .style(move |_theme, status| button::Style {
-            background: matches!(status, Status::Hovered | Status::Pressed)
-                .then_some(Background::Color(hover)),
-            text_color: color,
-            border: Border::default().rounded(6),
-            ..button::Style::default()
-        })
-        .into()
-}
-
-fn container_style(theme: &Theme) -> container::Style {
-    container::Style {
-        text_color: Some(theme.palette.fg),
-        background: Some(Background::Color(theme.palette.bg)),
-        border: Border {
-            color: theme.palette.border,
-            width: 1.0,
-            radius: theme.metrics.island_radius.into(),
-        },
-        ..container::Style::default()
-    }
+    button(
+        text(entry.label.clone())
+            .size(theme.text_size(theme.text.size))
+            .font(theme.font(FontKind::Text))
+            .color(color),
+    )
+    .width(Length::Fill)
+    .height(Length::Fixed(f32::from(ROW_HEIGHT)))
+    .padding([0, 8 + u16::from(entry.indent) * 12])
+    .on_press_maybe(entry.enabled.then(|| entry.on_press.clone()).flatten())
+    .style(move |_theme, status| button::Style {
+        background: matches!(status, Status::Hovered | Status::Pressed)
+            .then_some(Background::Color(hover)),
+        text_color: color,
+        border: Border::default().rounded(6),
+        ..button::Style::default()
+    })
+    .into()
 }
 
 #[cfg(test)]

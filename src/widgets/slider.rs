@@ -5,10 +5,20 @@ use iced::{Color, Element, Length, Point, Rectangle, Renderer, mouse};
 
 use crate::theme::Theme;
 
-/// Knob radius in logical pixels.
+/// Base knob radius in logical pixels.
 const KNOB: f32 = 6.0;
-/// Track thickness in logical pixels.
+/// Base track thickness in logical pixels.
 const TRACK: f32 = 4.0;
+
+/// Track thickness for the theme, clamped to 2..=10 px.
+fn track_thickness(theme: &Theme) -> f32 {
+    (TRACK * theme.slider_thickness).round().clamp(2.0, 10.0)
+}
+
+/// Knob radius for a track; it grows by half the thickness difference.
+fn knob_radius(track: f32) -> f32 {
+    KNOB + (track - TRACK) / 2.0
+}
 
 /// A 0–100 slider; `on_drag` fires while moving, `on_release` on button up.
 ///
@@ -20,11 +30,14 @@ pub fn slider<'a, M: 'a>(
     on_release: impl Fn(u8) -> M + 'a,
     theme: &Theme,
 ) -> Element<'a, M> {
+    let track = track_thickness(theme);
     Canvas::new(Slider {
         value: value.min(100),
         accent: theme.palette.accent,
-        track: theme.palette.border,
-        knob: theme.palette.fg,
+        track_color: theme.palette.border,
+        knob_color: theme.palette.fg,
+        track,
+        knob: knob_radius(track),
         on_drag: Box::new(on_drag),
         on_release: Box::new(on_release),
     })
@@ -33,20 +46,22 @@ pub fn slider<'a, M: 'a>(
     .into()
 }
 
-/// Value under `x` for a track of `width`.
-fn value_at(x: f32, width: f32) -> u8 {
-    let span = width - 2.0 * KNOB;
+/// Value under `x` for a track of `width` with a knob of `knob` radius.
+fn value_at(x: f32, width: f32, knob: f32) -> u8 {
+    let span = width - 2.0 * knob;
     if span <= 0.0 {
         return 0;
     }
-    (((x - KNOB) / span).clamp(0.0, 1.0) * 100.0).round() as u8
+    (((x - knob) / span).clamp(0.0, 1.0) * 100.0).round() as u8
 }
 
 struct Slider<'a, M> {
     value: u8,
     accent: Color,
-    track: Color,
-    knob: Color,
+    track_color: Color,
+    knob_color: Color,
+    track: f32,
+    knob: f32,
     on_drag: Box<dyn Fn(u8) -> M + 'a>,
     on_release: Box<dyn Fn(u8) -> M + 'a>,
 }
@@ -59,8 +74,8 @@ struct State {
 }
 
 /// Value to commit on release: the last known x, clamped, or the drawn value.
-fn release_value(last_x: Option<f32>, width: f32, current: u8) -> u8 {
-    last_x.map_or(current, |x| value_at(x, width))
+fn release_value(last_x: Option<f32>, width: f32, knob: f32, current: u8) -> u8 {
+    last_x.map_or(current, |x| value_at(x, width, knob))
 }
 
 impl<'a, M> canvas::Program<M> for Slider<'a, M> {
@@ -78,20 +93,20 @@ impl<'a, M> canvas::Program<M> for Slider<'a, M> {
                 let point = cursor.position_in(bounds)?;
                 state.dragging = true;
                 state.last_x = Some(point.x);
-                let value = value_at(point.x, bounds.width);
+                let value = value_at(point.x, bounds.width, self.knob);
                 Some(canvas::Action::publish((self.on_drag)(value)).and_capture())
             }
             canvas::Event::Mouse(mouse::Event::CursorMoved { .. }) if state.dragging => {
                 let point = cursor.position_in(bounds)?;
                 state.last_x = Some(point.x);
-                let value = value_at(point.x, bounds.width);
+                let value = value_at(point.x, bounds.width, self.knob);
                 Some(canvas::Action::publish((self.on_drag)(value)).and_capture())
             }
             canvas::Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left))
                 if state.dragging =>
             {
                 state.dragging = false;
-                let value = release_value(state.last_x.take(), bounds.width, self.value);
+                let value = release_value(state.last_x.take(), bounds.width, self.knob, self.value);
                 Some(canvas::Action::publish((self.on_release)(value)).and_capture())
             }
             _ => None,
@@ -108,8 +123,8 @@ impl<'a, M> canvas::Program<M> for Slider<'a, M> {
     ) -> Vec<Geometry> {
         let mut frame = Frame::new(renderer, bounds.size());
         let y = bounds.height / 2.0;
-        let start = Point::new(KNOB, y);
-        let end = Point::new(bounds.width - KNOB, y);
+        let start = Point::new(self.knob, y);
+        let end = Point::new(bounds.width - self.knob, y);
         let knob = Point::new(
             start.x + (end.x - start.x) * f32::from(self.value) / 100.0,
             y,
@@ -118,8 +133,8 @@ impl<'a, M> canvas::Program<M> for Slider<'a, M> {
         frame.stroke(
             &Path::line(start, end),
             Stroke::default()
-                .with_color(self.track)
-                .with_width(TRACK)
+                .with_color(self.track_color)
+                .with_width(self.track)
                 .with_line_cap(LineCap::Round),
         );
         if knob.x > start.x {
@@ -127,11 +142,11 @@ impl<'a, M> canvas::Program<M> for Slider<'a, M> {
                 &Path::line(start, knob),
                 Stroke::default()
                     .with_color(self.accent)
-                    .with_width(TRACK)
+                    .with_width(self.track)
                     .with_line_cap(LineCap::Round),
             );
         }
-        frame.fill(&Path::circle(knob, KNOB), self.knob);
+        frame.fill(&Path::circle(knob, self.knob), self.knob_color);
 
         vec![frame.into_geometry()]
     }
@@ -153,25 +168,54 @@ impl<'a, M> canvas::Program<M> for Slider<'a, M> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::config::Config;
+
+    fn theme_with(thickness: f32) -> Theme {
+        let mut config = Config::default();
+        config.appearance.components.slider_thickness = thickness;
+        Theme::from_config(&config)
+    }
 
     #[test]
     fn maps_the_track_to_zero_to_one_hundred() {
-        assert_eq!(value_at(0.0, 256.0), 0);
-        assert_eq!(value_at(256.0, 256.0), 100);
-        assert_eq!(value_at(128.0, 256.0), 50);
-        assert_eq!(value_at(-10.0, 256.0), 0);
-        assert_eq!(value_at(300.0, 256.0), 100);
+        assert_eq!(value_at(0.0, 256.0, KNOB), 0);
+        assert_eq!(value_at(256.0, 256.0, KNOB), 100);
+        assert_eq!(value_at(128.0, 256.0, KNOB), 50);
+        assert_eq!(value_at(-10.0, 256.0, KNOB), 0);
+        assert_eq!(value_at(300.0, 256.0, KNOB), 100);
     }
 
     #[test]
     fn degenerate_width_is_zero() {
-        assert_eq!(value_at(5.0, 2.0 * KNOB), 0);
+        assert_eq!(value_at(5.0, 2.0 * KNOB, KNOB), 0);
     }
 
     #[test]
     fn release_outside_uses_the_last_known_x() {
-        assert_eq!(release_value(Some(-20.0), 256.0, 40), 0);
-        assert_eq!(release_value(Some(400.0), 256.0, 40), 100);
-        assert_eq!(release_value(None, 256.0, 40), 40);
+        assert_eq!(release_value(Some(-20.0), 256.0, KNOB, 40), 0);
+        assert_eq!(release_value(Some(400.0), 256.0, KNOB, 40), 100);
+        assert_eq!(release_value(None, 256.0, KNOB, 40), 40);
+    }
+
+    #[test]
+    fn track_thickness_follows_the_theme_and_clamps() {
+        assert_eq!(track_thickness(&theme_with(0.5)), 2.0);
+        assert_eq!(track_thickness(&theme_with(0.9)), 4.0);
+        assert_eq!(track_thickness(&theme_with(2.0)), 8.0);
+    }
+
+    #[test]
+    fn knob_radius_grows_half_the_track_difference() {
+        assert_eq!(knob_radius(4.0), 6.0);
+        assert_eq!(knob_radius(2.0), 5.0);
+        assert_eq!(knob_radius(8.0), 8.0);
+    }
+
+    #[test]
+    fn value_at_uses_the_actual_knob_radius() {
+        // span = 256 - 2 * 5 = 246; x = 5 is the start, 251 the end.
+        assert_eq!(value_at(5.0, 256.0, 5.0), 0);
+        assert_eq!(value_at(251.0, 256.0, 5.0), 100);
+        assert_eq!(value_at(128.0, 256.0, 5.0), 50);
     }
 }

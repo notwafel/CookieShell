@@ -8,7 +8,7 @@ use crate::services::ServiceState;
 use crate::services::audio::AudioState;
 use crate::services::network::{WifiState, signal_bars};
 use crate::surfaces::menu::{MenuEntry, MenuKind, MenuState};
-use crate::theme::Theme;
+use crate::theme::{FontKind, Theme};
 use crate::widgets::icon::{self, BATTERY, BLUETOOTH, VOLUME, VOLUME_MUTED, WIFI};
 
 /// Four bars filled by signal strength, or the slashed icon when off.
@@ -86,7 +86,8 @@ pub fn battery<'a>(percent: u8, charging: bool, theme: &Theme) -> Element<'a, Me
     row![
         icon::icon(BATTERY, super::icon_size(theme), color),
         text(format!("{percent}%"))
-            .size(theme.text.size - 2.0)
+            .size(theme.text_size(theme.text.size - 2.0))
+            .font(theme.font(FontKind::Number))
             .color(color),
     ]
     .align_y(Alignment::Center)

@@ -206,3 +206,6 @@ mod tests;
 #[cfg(test)]
 #[path = "tests_appearance.rs"]
 mod tests_appearance;
+#[cfg(test)]
+#[path = "tests_reload.rs"]
+mod tests_reload;

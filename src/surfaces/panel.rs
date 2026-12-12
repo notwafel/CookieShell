@@ -1,11 +1,11 @@
 //! Expanded panel: tab pills over the selected tab body.
 
 use iced::widget::{column, container, row, text};
-use iced::{Alignment, Background, Border, Element, Length};
+use iced::{Alignment, Element, Length};
 
 use crate::app::{App, Message};
 use crate::tabs::{self, Tab};
-use crate::theme::Theme;
+use crate::theme::FontKind;
 use crate::widgets::pill;
 
 pub fn view(app: &App) -> Element<'_, Message> {
@@ -16,7 +16,9 @@ pub fn view(app: &App) -> Element<'_, Message> {
             continue;
         };
         tabs = tabs.push(pill(
-            text(tab.label()).size(theme.text.size),
+            text(tab.label())
+                .size(theme.text_size(theme.text.size))
+                .font(theme.font(FontKind::Text)),
             tab == app.panel.tab,
             Some(Message::IslandTab(tab)),
             theme,
@@ -27,19 +29,6 @@ pub fn view(app: &App) -> Element<'_, Message> {
         .padding(theme.metrics.bar_padding as u16)
         .width(Length::Fill)
         .height(Length::Fixed(f32::from(app.panel.height())))
-        .style(move |_| panel_style(theme))
+        .style(move |_| super::surface_style(theme, theme.window_style.shell_panels))
         .into()
-}
-
-fn panel_style(theme: &Theme) -> container::Style {
-    container::Style {
-        text_color: Some(theme.palette.fg),
-        background: Some(Background::Color(theme.palette.bg)),
-        border: Border {
-            color: theme.palette.border,
-            width: 1.0,
-            radius: theme.metrics.island_radius.into(),
-        },
-        ..container::Style::default()
-    }
 }
