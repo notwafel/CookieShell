@@ -1,22 +1,22 @@
 #!/usr/bin/env bash
-# Install CookieShell into a user prefix. No sudo, no network, no packages.
+# Install CookieShell into a user prefix: build dependencies, both binaries,
+# a default config, and the driftwm autostart + SUPER+S entries.
 set -euo pipefail
-
-START_MARKER='# >>> cookieshell >>>'
-END_MARKER='# <<< cookieshell <<<'
 
 usage() {
     cat <<'EOF'
 Usage: scripts/install.sh [options]
 
-Install the cookieshell and cookieshell-settings binaries and a default config.
-Safe to rerun.
+Install the cookieshell and cookieshell-settings binaries, a default config,
+and the driftwm autostart + SUPER+S keybinding. Safe to rerun.
 
 Options:
   --prefix <dir>   Install prefix (default: $HOME/.local)
   --no-build       Use target/release binaries instead of running cargo
+  --no-deps        Do not install system packages or Rust
+  --no-driftwm     Do not edit the driftwm config
   --dry-run        Print every action without changing anything
-  --uninstall      Remove the installed binaries and the marked driftwm block
+  --uninstall      Remove the installed binaries and the marked driftwm entries
   --purge          With --uninstall, also remove the cookieshell config dir
   -h, --help       Show this help and exit
 
@@ -24,19 +24,24 @@ Paths:
   binary           <prefix>/bin/cookieshell
   settings binary  <prefix>/bin/cookieshell-settings
   config           ${XDG_CONFIG_HOME:-$HOME/.config}/cookieshell/config.toml
-  driftwm config   $HOME/.config/driftwm/config.toml
+  driftwm config   ${XDG_CONFIG_HOME:-$HOME/.config}/driftwm/config.toml
 
-The config file is created only when missing; an existing file is kept.
-driftwm autostart is never edited automatically: the installer prints the
-marked exec-once snippet to add. The repo docs name driftwm's config path
-but do not document its autostart key, so verify the line before pasting.
+Dependencies: with sudo (or as root) the installer uses the distro package
+manager (pacman, apt, dnf, zypper) for the build dependencies and optional
+runtime tools, and rustup when cargo is missing. --no-deps skips this.
 
-Runtime dependencies:
+driftwm: the installer backs up the config and appends a marked autostart
+block plus a [keybindings] "mod+s" line, validating the result as TOML. If
+your driftwm version uses different keys, remove the marked block and add
+the equivalent yourself. --no-driftwm skips this.
+
+Runtime dependencies (best effort):
   required   wpctl                  (PipeWire volume control)
   optional   checkupdates           (About tab update count)
   optional   nm-connection-editor   (network menu)
   optional   bluetoothctl           (Bluetooth menu)
 
+The config file is created only when missing; an existing file is kept.
 Uninstall keeps the config unless --purge is also given.
 EOF
 }
@@ -64,6 +69,8 @@ say() {
 
 prefix="$HOME/.local"
 do_build=1
+do_deps=1
+do_driftwm=1
 dry_run=0
 uninstall=0
 purge=0
@@ -81,6 +88,14 @@ while [ "$#" -gt 0 ]; do
             ;;
         --no-build)
             do_build=0
+            shift
+            ;;
+        --no-deps)
+            do_deps=0
+            shift
+            ;;
+        --no-driftwm)
+            do_driftwm=0
             shift
             ;;
         --dry-run)
@@ -126,6 +141,11 @@ repo_root="$(cd "$script_dir/.." && pwd)"
 dest="$prefix/bin/cookieshell"
 dest_settings="$prefix/bin/cookieshell-settings"
 
+# shellcheck source=scripts/driftwm.sh
+. "$script_dir/driftwm.sh"
+# shellcheck source=scripts/deps.sh
+. "$script_dir/deps.sh"
+
 if [ -n "${XDG_CONFIG_HOME:-}" ]; then
     config_home="$XDG_CONFIG_HOME"
 else
@@ -134,7 +154,7 @@ fi
 config_dir="$config_home/cookieshell"
 config_file="$config_dir/config.toml"
 
-driftwm_config="$HOME/.config/driftwm/config.toml"
+driftwm_config="$config_home/driftwm/config.toml"
 
 tmp_bin=""
 cleanup() {
@@ -143,42 +163,6 @@ cleanup() {
     fi
 }
 trap cleanup EXIT
-
-backup_file() {
-    file="$1"
-    backup="$file.bak-$(date +%Y%m%d-%H%M%S)"
-    if [ -e "$backup" ]; then
-        backup="$backup-$$"
-    fi
-    cp -p "$file" "$backup"
-    say "backed up $file -> $backup"
-}
-
-remove_marked_block() {
-    file="$1"
-    [ -f "$file" ] || return 0
-    if ! grep -Fxq "$START_MARKER" "$file"; then
-        return 0
-    fi
-    if ! grep -Fxq "$END_MARKER" "$file"; then
-        warn "start marker without end marker in $file; left untouched"
-        return 0
-    fi
-    if [ "$dry_run" -eq 1 ]; then
-        say "would remove the cookieshell block from $file (backup first)"
-        return 0
-    fi
-    backup_file "$file"
-    tmp_block="$file.tmp.$$"
-    awk -v start="$START_MARKER" -v end="$END_MARKER" '
-        $0 == start { skip = 1; next }
-        $0 == end   { skip = 0; next }
-        !skip       { print }
-    ' "$file" > "$tmp_block"
-    cat "$tmp_block" > "$file"
-    rm -f "$tmp_block"
-    say "removed the cookieshell block from $file"
-}
 
 if [ "$uninstall" -eq 1 ]; then
     for file in "$dest" "$dest_settings"; do
@@ -194,7 +178,7 @@ if [ "$uninstall" -eq 1 ]; then
         fi
     done
 
-    remove_marked_block "$driftwm_config"
+    driftwm_remove "$driftwm_config" "$dry_run" || warn "driftwm config left with the cookieshell entries"
 
     if [ "$purge" -eq 1 ]; then
         for file in \
@@ -228,6 +212,19 @@ if [ "$uninstall" -eq 1 ]; then
 fi
 
 [ -f "$repo_root/Cargo.toml" ] || die "cannot find Cargo.toml in $repo_root"
+
+if [ "$do_deps" -eq 1 ]; then
+    if package_manager="$(deps_manager)"; then
+        deps_install "$package_manager" "$dry_run" \
+            || die "dependency installation failed; fix it or rerun with --no-deps"
+    else
+        warn "unknown package manager; install the build dependencies manually or use --no-deps"
+    fi
+    if [ "$do_build" -eq 1 ]; then
+        deps_ensure_rust "$dry_run" \
+            || die "Rust 1.85+ is required; install it or rerun with --no-deps"
+    fi
+fi
 
 if [ "$do_build" -eq 1 ]; then
     command -v cargo >/dev/null 2>&1 || die "cargo not found; install Rust or rerun with --no-build"
@@ -345,20 +342,22 @@ TOML
     fi
 fi
 
-say ""
-say "driftwm autostart (not applied automatically):"
-say "  add this marked block to $driftwm_config"
-say "  $START_MARKER"
-say "  exec-once = \"$dest\""
-say "  $END_MARKER"
-say "  The repo docs name the file but not the autostart key; verify the"
-say "  exec-once line against your driftwm version before pasting."
-say ""
-say "optional: open the settings app with SUPER+S (not applied automatically):"
-say "  [keybindings]"
-say "  \"mod+s\" = \"spawn cookieshell-settings\""
-say "  If [keybindings] already exists, add only the \"mod+s\" line."
-say "  Verify the key name and syntax against your driftwm version."
+if [ "$do_driftwm" -eq 1 ]; then
+    if ! driftwm_apply "$driftwm_config" "$dest" "$dry_run"; then
+        warn "driftwm config not updated; add the autostart and keybinding manually"
+    fi
+    say "if your driftwm version uses different key names, remove the marked"
+    say "cookieshell blocks and add the equivalent lines yourself."
+else
+    say ""
+    say "driftwm config not edited (--no-driftwm). Add:"
+    say "  $DRIFTWM_START"
+    say "  exec-once = \"$dest\""
+    say "  $DRIFTWM_END"
+    say "  $KEYBIND_SECTION"
+    say "  $KEYBIND_LINE"
+    say "  Verify the key names against your driftwm version."
+fi
 
 if [ "$dry_run" -eq 1 ]; then
     say ""

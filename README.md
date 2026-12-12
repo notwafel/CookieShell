@@ -12,7 +12,11 @@ Kontrakt IPC driftwm: `main` z 2026-12-11. Brakujące pole w odpowiedzi `state` 
 ./scripts/install.sh
 ```
 
-Skrypt buduje binarki w trybie release, instaluje `cookieshell` i `cookieshell-settings` do `~/.local/bin` i wypisuje dalsze kroki. Wymaga `cargo` oraz działającego sesyjnego Waylanda przy pierwszym uruchomieniu.
+Skrypt instaluje zależności budowania przez menedżer pakietów dystrybucji (`pacman`, `apt`, `dnf` albo `zypper`) i Rust przez `rustup`, gdy brakuje `cargo`; buduje obie binarki w trybie release; instaluje `cookieshell` i `cookieshell-settings` do `~/.local/bin`; tworzy domyślny config; a następnie dopisuje do configu driftwm oznaczony blok autostartu i skrót `SUPER+S`. Config driftwm jest najpierw kopiowany (`.bak-<data>`), a wynik walidowany jako TOML, gdy `python3` ma moduł `tomllib` (Python 3.11+); nieudana walidacja przywraca kopię.
+
+Opcje: `--no-deps` (nie instaluj pakietów ani Rusta), `--no-driftwm` (nie ruszaj configu driftwm), `--dry-run`, `--prefix <dir>`, `--no-build`, `--uninstall`, `--purge`. `--help` wypisuje wszystko. Testy instalatora: `./scripts/test-install.sh` (bez Waylanda i menedżera pakietów).
+
+Jeśli Twoja wersja driftwm używa innych nazw kluczy niż `exec-once` i `[keybindings]`, usuń oznaczony blok cookieshell z configu i wpisz odpowiedniki samodzielnie (albo użyj `--no-driftwm`).
 
 ### Ręcznie
 
@@ -22,15 +26,18 @@ install -Dm755 target/release/cookieshell ~/.local/bin/cookieshell
 install -Dm755 target/release/cookieshell-settings ~/.local/bin/cookieshell-settings
 ```
 
-Następnie dodaj autostart do configu driftwm. Instalator wypisuje gotowy blok, ale celowo go nie wpisuje: repo zna ścieżkę pliku, nie zna jednak klucza autostartu Twojej wersji driftwm. Sprawdź linię przed wklejeniem:
+Autostart i skrót dodaj do configu driftwm samodzielnie:
 
 ```toml
 # >>> cookieshell >>>
 exec-once = "/home/twoj-user/.local/bin/cookieshell"
 # <<< cookieshell <<<
-```
 
-Instalator wypisuje dokładną ścieżkę wynikającą z `--prefix` (domyślnie `~/.local/bin/cookieshell`). Jeśli Twoja wersja driftwm używa innej nazwy niż `exec-once`, dopasuj ją do dokumentacji tej wersji.
+# >>> cookieshell keybind >>>
+[keybindings]
+"mod+s" = "spawn cookieshell-settings"
+# <<< cookieshell keybind <<<
+```
 
 Możesz też uruchomić shell z terminala w sesji Wayland:
 
@@ -42,12 +49,18 @@ cookieshell
 
 CookieShell nie wymaga `playerctl` — MPRIS jest czytany bezpośrednio przez `zbus`. Zewnętrzne programy są opcjonalne: brak narzędzia oznacza tylko, że dany moduł zostanie ukryty (`doctor` pokaże `warn`).
 
+Budowanie wymaga `cargo` (Rust 1.85+), `pkg-config`, nagłówków Wayland, xkbcommon i D-Bus oraz `fontconfig`. `install.sh` instaluje je przez menedżer pakietów dystrybucji; ręcznie to np. `base-devel pkgconf wayland libxkbcommon dbus fontconfig` (Arch), `build-essential pkg-config libwayland-dev libxkbcommon-dev libdbus-1-dev fontconfig` (Debian/Ubuntu).
+
 | Program | Pakiet (Arch) | Do czego |
 |---|---|---|
 | `wpctl` | `wireplumber` | głośność i mute (PipeWire) |
 | `checkupdates` | `pacman-contrib` | licznik aktualizacji w zakładce About |
 | `nm-connection-editor` | `network-manager-applet` | „Open network settings” z menu Wi-Fi |
 | `bluetoothctl` | `bluez-utils` | parowanie nowych urządzeń (przycisk w menu Bluetooth) |
+| `fc-list` | `fontconfig` | lista rodzin czcionek w ustawieniach |
+| `zenity` | `zenity` | wybór zdjęcia profilu |
+
+`install.sh` próbuje doinstalować także te opcjonalne pakiety (oprócz `checkupdates`, który jest tylko na Arch); brak pakietu w repo kończy się ostrzeżeniem, nie błędem.
 
 Do tego: driftwm z `wlr-layer-shell`, sesyjny D-Bus (MPRIS, NetworkManager, BlueZ, StatusNotifierWatcher) i `XDG_RUNTIME_DIR`.
 
@@ -194,7 +207,7 @@ Brak działającego shella kończy `msg` kodem 3.
 
 ## Ustawienia
 
-Osobna aplikacja `cookieshell-settings` (druga binarka z tego repo) edytuje `config.toml` w zwykłym oknie xdg. Shell jej nie uruchamia — przypisz skrót w driftwm:
+Osobna aplikacja `cookieshell-settings` (druga binarka z tego repo) edytuje `config.toml` w zwykłym oknie xdg. Shell jej nie uruchamia — `install.sh` dopisuje skrót do configu driftwm. Ręcznie to:
 
 ```toml
 [keybindings]
