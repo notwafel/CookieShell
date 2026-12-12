@@ -10,6 +10,7 @@ use cookieshell::theme::FontKind;
 
 use crate::pages::Page;
 use crate::pages::appearance::AppearanceTab;
+use crate::pages::desktop::DesktopTab;
 use crate::pages::fonts::FontToggle;
 
 /// Window size in logical pixels.
@@ -98,6 +99,21 @@ pub enum Message {
     /// Shell shadow opacity in percent; saved as it changes.
     ShellIntensity(f32),
     ResetWindows,
+    /// Switch the Desktop tab.
+    DesktopTab(DesktopTab),
+    /// Show Fastfetch when a terminal opens; writes or removes the shell init.
+    TerminalToggle(bool),
+    /// Choose the Fastfetch logo: `distro`, `cookie` or `none`.
+    FastfetchLogo(String),
+    /// Choose the Fastfetch preset: `everything`, `main` or `little`.
+    FastfetchInfo(String),
+    /// Choose word or icon labels.
+    FastfetchLabels(String),
+    /// Color logo and labels with the theme accent.
+    FastfetchColors(bool),
+    /// Choose the shell: `fish`, `zsh` or `bash`.
+    ShellSelected(String),
+    ResetTerminal,
 }
 
 /// Open the app window; the caller stores the id for `Escape`.

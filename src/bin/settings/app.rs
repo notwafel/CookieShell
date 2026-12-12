@@ -8,6 +8,7 @@ mod messages;
 mod overlays;
 mod profile;
 mod shapes;
+mod terminal;
 mod window;
 mod windows;
 
@@ -27,6 +28,7 @@ use crate::font_picker::FontPickerState;
 use crate::home;
 use crate::message::Message;
 use crate::pages::appearance::AppearanceTab;
+use crate::pages::desktop::DesktopTab;
 use crate::pages::{self, Page};
 use crate::profile::{ProfileState, expand_tilde, home_dir, read_face};
 use crate::rail;
@@ -40,6 +42,7 @@ pub struct Settings {
     pub theme: Theme,
     pub page: Page,
     pub appearance_tab: AppearanceTab,
+    pub desktop_tab: DesktopTab,
     pub profile: Option<ProfileState>,
     /// Id of the app window, for `Escape`.
     pub window: Option<Id>,
@@ -63,6 +66,8 @@ pub struct Settings {
     pub cursor_themes: Vec<crate::cursors::CursorTheme>,
     /// Why the last cursor env write failed, shown on the Cursors page.
     pub cursors_error: Option<String>,
+    /// Why the last Fastfetch or shell-init write failed.
+    pub terminal_error: Option<String>,
 }
 
 impl Settings {
@@ -82,6 +87,7 @@ impl Settings {
             theme,
             page: Page::default(),
             appearance_tab: AppearanceTab::default(),
+            desktop_tab: DesktopTab::default(),
             profile: None,
             window: None,
             save: SaveState::default(),
@@ -96,6 +102,7 @@ impl Settings {
             dynamic_error,
             cursor_themes: Vec::new(),
             cursors_error: None,
+            terminal_error: None,
         }
     }
 
@@ -103,6 +110,7 @@ impl Settings {
         let body: Element<'_, Message> = match self.page {
             Page::Home => home::view(self),
             Page::Appearance => pages::appearance::view(self),
+            Page::Desktop => pages::desktop::view(self),
             page => pages::placeholder(page, &self.theme),
         };
         let layout = row![

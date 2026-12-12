@@ -9,6 +9,7 @@
 mod app;
 mod cursors;
 mod design;
+mod fastfetch;
 mod font_picker;
 mod home;
 mod message;

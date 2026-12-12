@@ -6,6 +6,7 @@ pub mod http;
 pub mod logging;
 pub mod lrc;
 pub mod path;
+pub mod rc_block;
 pub mod spawn;
 pub mod spring;
 pub mod text;

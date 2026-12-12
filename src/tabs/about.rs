@@ -145,6 +145,8 @@ mod tests {
             driftwm: None,
             shell_version: "0.1.0".to_owned(),
             updates: None,
+            cpu: String::new(),
+            memory: String::new(),
         }
     }
 

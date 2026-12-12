@@ -120,6 +120,38 @@ impl Settings {
                 self.reset_windows();
                 Task::none()
             }
+            Message::DesktopTab(tab) => {
+                self.select_desktop_tab(tab);
+                Task::none()
+            }
+            Message::TerminalToggle(value) => {
+                self.set_terminal_fastfetch(value);
+                Task::none()
+            }
+            Message::FastfetchLogo(name) => {
+                self.select_fastfetch_logo(name);
+                Task::none()
+            }
+            Message::FastfetchInfo(name) => {
+                self.select_fastfetch_info(name);
+                Task::none()
+            }
+            Message::FastfetchLabels(name) => {
+                self.select_fastfetch_labels(name);
+                Task::none()
+            }
+            Message::FastfetchColors(value) => {
+                self.set_fastfetch_colors(value);
+                Task::none()
+            }
+            Message::ShellSelected(name) => {
+                self.select_shell(name);
+                Task::none()
+            }
+            Message::ResetTerminal => {
+                self.reset_terminal();
+                Task::none()
+            }
             other => self.update_fonts(other),
         }
     }

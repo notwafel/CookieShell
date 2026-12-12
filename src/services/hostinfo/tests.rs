@@ -44,6 +44,22 @@ fn os_release_tolerates_crlf() {
 }
 
 #[test]
+fn cpu_model_name_comes_from_the_first_entry() {
+    let input = "processor\t: 0\nmodel name\t: AMD Ryzen 7 7840U\n\nprocessor\t: 1\nmodel name\t: AMD Ryzen 7 7840U\n";
+    assert_eq!(parse_cpu(input), "AMD Ryzen 7 7840U");
+    assert_eq!(parse_cpu("processor : 0\n"), "");
+}
+
+#[test]
+fn memory_reports_used_over_total() {
+    let input =
+        "MemTotal:       16384000 kB\nMemFree:         1000000 kB\nMemAvailable:    8192000 kB\n";
+    assert_eq!(parse_memory(input), "7.8 / 15.6 GiB");
+    assert_eq!(parse_memory("MemTotal: 1024 kB\n"), "");
+    assert_eq!(parse_memory(""), "");
+}
+
+#[test]
 fn uptime_is_humanized() {
     assert_eq!(format_uptime(0), "0m");
     assert_eq!(format_uptime(3660), "1h 1m");

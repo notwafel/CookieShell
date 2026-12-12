@@ -9,8 +9,10 @@ use crate::design;
 pub mod appearance;
 pub mod components;
 pub mod cursors;
+pub mod desktop;
 pub mod fonts;
 pub mod shapes;
+pub mod terminal;
 pub mod themes;
 pub mod windows;
 
