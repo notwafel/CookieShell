@@ -11,6 +11,7 @@ use iced::{Alignment, Background, Border, Color, Element};
 
 use crate::app::{App, Message};
 use crate::services::ServiceState;
+use crate::services::network::WifiState;
 use crate::theme::Theme;
 use crate::widgets::icon;
 
@@ -21,13 +22,13 @@ pub struct TrayIcon;
 /// Everything the right zone renders for one frame.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RightModel {
-    /// WiFi signal strength; Task 14 wires the network service.
-    pub wifi: Option<u8>,
-    /// Bluetooth adapter powered; Task 14 wires the service.
-    pub bt: bool,
+    /// Active WiFi connection, or the radio being off.
+    pub wifi: Option<WifiState>,
+    /// Bluetooth adapter powered; `None` while BlueZ is unavailable.
+    pub bt: Option<bool>,
     /// `(volume percent, muted)` while `wpctl` answers.
     pub volume: Option<(u8, bool)>,
-    /// `(battery percent, charging)`; Task 16 wires the service.
+    /// `(battery percent, charging)`.
     pub battery: Option<(u8, bool)>,
     /// Tray icons, rendered after the volume icon; empty until Task 17.
     pub tray: Vec<TrayIcon>,
@@ -36,20 +37,28 @@ pub struct RightModel {
 impl RightModel {
     pub fn from(app: &App) -> Self {
         Self {
-            // The network service is Task 14; until then there is no strength.
-            wifi: None,
-            bt: false,
+            wifi: match &app.network {
+                ServiceState::Ready(network) => Some(network.clone()),
+                ServiceState::Unavailable(_) => None,
+            },
+            bt: match &app.bluetooth {
+                ServiceState::Ready(state) => Some(state.enabled),
+                ServiceState::Unavailable(_) => None,
+            },
             volume: match &app.audio {
                 ServiceState::Ready(audio) => Some((audio.volume, audio.muted)),
                 ServiceState::Unavailable(_) => None,
             },
-            battery: app.battery.map(|percent| (percent, false)),
+            battery: match &app.battery {
+                ServiceState::Ready(state) => Some((state.percent, state.charging)),
+                ServiceState::Unavailable(_) => None,
+            },
             tray: Vec::new(),
         }
     }
 }
 
-/// `row![power, wifi, bt, volume, tray]` with the missing modules omitted.
+/// `row![power, wifi, bt, volume, tray, battery]` with missing modules omitted.
 pub fn view(app: &App) -> Element<'_, Message> {
     let model = RightModel::from(app);
     let theme = &app.theme;
@@ -59,13 +68,19 @@ pub fn view(app: &App) -> Element<'_, Message> {
         .spacing(6)
         .push(power::button(theme));
 
+    if let Some(wifi) = &model.wifi {
+        zone = zone.push(status::wifi(wifi, theme));
+    }
+    if let Some(enabled) = model.bt {
+        zone = zone.push(status::bluetooth(enabled, theme));
+    }
     if let Some((_volume, muted)) = model.volume {
         zone = zone.push(status::volume(muted, theme));
     }
     // Tray icons render after volume; Task 17 fills `model.tray`.
     for _icon in &model.tray {}
-    if let Some((percent, _charging)) = model.battery {
-        zone = zone.push(status::battery(percent, theme));
+    if let Some((percent, charging)) = model.battery {
+        zone = zone.push(status::battery(percent, charging, theme));
     }
 
     zone.into()
@@ -108,6 +123,8 @@ mod tests {
     use super::*;
     use crate::config::Config;
     use crate::services::audio::AudioState;
+    use crate::services::battery::BatteryState;
+    use crate::services::bluetooth::BtState;
 
     fn audio(volume: u8, muted: bool) -> ServiceState<AudioState> {
         ServiceState::Ready(AudioState {
@@ -126,6 +143,60 @@ mod tests {
 
         app.audio = audio(40, true);
         assert_eq!(RightModel::from(&app).volume, Some((40, true)));
+    }
+
+    #[test]
+    fn model_reads_the_status_services() {
+        let mut app = App::new(Config::default());
+        let model = RightModel::from(&app);
+        assert_eq!(model.wifi, None);
+        assert_eq!(model.bt, None);
+        assert_eq!(model.battery, None);
+
+        app.network = ServiceState::Ready(WifiState {
+            ssid: "home".to_owned(),
+            strength: 60,
+            secured: true,
+            enabled: true,
+            ip: Some("10.0.0.5".to_owned()),
+        });
+        app.bluetooth = ServiceState::Ready(BtState {
+            enabled: true,
+            devices: Vec::new(),
+        });
+        app.battery = ServiceState::Ready(BatteryState {
+            percent: 55,
+            charging: true,
+        });
+
+        let model = RightModel::from(&app);
+        assert_eq!(
+            model.wifi.as_ref().map(|wifi| wifi.ssid.as_str()),
+            Some("home")
+        );
+        assert_eq!(model.bt, Some(true));
+        assert_eq!(model.battery, Some((55, true)));
+    }
+
+    #[test]
+    fn view_builds_with_every_status() {
+        let mut app = App::new(Config::default());
+        app.network = ServiceState::Ready(WifiState {
+            ssid: "home".to_owned(),
+            strength: 60,
+            secured: true,
+            enabled: true,
+            ip: Some("10.0.0.5".to_owned()),
+        });
+        app.bluetooth = ServiceState::Ready(BtState {
+            enabled: false,
+            devices: Vec::new(),
+        });
+        app.battery = ServiceState::Ready(BatteryState {
+            percent: 12,
+            charging: false,
+        });
+        let _ = view(&app);
     }
 
     #[test]

@@ -1,7 +1,10 @@
 //! External services: their state, or why they are unavailable.
 
 pub mod audio;
+pub mod battery;
+pub mod bluetooth;
 pub mod hostinfo;
+pub mod network;
 pub mod power;
 pub mod sysinfo;
 pub mod weather;

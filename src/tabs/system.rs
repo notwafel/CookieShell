@@ -5,6 +5,7 @@ use iced::{Element, Length};
 
 use crate::app::{App, Message};
 use crate::services::ServiceState;
+use crate::services::network::WifiState;
 use crate::services::sysinfo::Snapshot;
 use crate::theme::Theme;
 use crate::util::{spawn, truncate_at_chars};
@@ -70,18 +71,19 @@ pub fn view(app: &App) -> Element<'_, Message> {
     ]
     .spacing(10);
 
-    let wifi = app
-        .wifi
-        .as_ref()
-        .map(|(ssid, ip)| (ssid.as_str(), ip.as_str()));
+    let wifi = match &app.network {
+        ServiceState::Ready(network) if network.enabled && !network.ssid.is_empty() => {
+            Some(network)
+        }
+        _ => None,
+    };
+    let battery = match &app.battery {
+        ServiceState::Ready(state) => Some(state.percent),
+        ServiceState::Unavailable(_) => None,
+    };
     let cards = row![
-        stat_card("Network", network_label(wifi), app.wifi.is_some(), theme),
-        stat_card(
-            "Battery",
-            battery_label(app.battery),
-            app.battery.is_some(),
-            theme
-        ),
+        stat_card("Network", network_label(wifi), wifi.is_some(), theme),
+        stat_card("Battery", battery_label(battery), battery.is_some(), theme),
         stat_card(
             "Temp",
             temp_label(snapshot.and_then(|snapshot| snapshot.temp_c)),
@@ -163,11 +165,11 @@ fn disk_label(snapshot: Option<&Snapshot>) -> String {
     }
 }
 
-fn network_label(wifi: Option<(&str, &str)>) -> String {
+fn network_label(wifi: Option<&WifiState>) -> String {
     match wifi {
-        Some((ssid, ip)) => {
-            let joined = format!("{ssid} · {ip}");
-            truncate_at_chars(&joined, 28).into_owned()
+        Some(state) => {
+            let ip = state.ip.as_deref().unwrap_or(DASH);
+            truncate_at_chars(&format!("{} · {ip}", state.ssid), 28).into_owned()
         }
         None => DASH.to_owned(),
     }
@@ -249,9 +251,23 @@ mod tests {
 
     #[test]
     fn network_battery_and_temp_labels() {
+        fn wifi(ssid: &str, ip: Option<&str>) -> WifiState {
+            WifiState {
+                ssid: ssid.to_owned(),
+                strength: 70,
+                secured: true,
+                enabled: true,
+                ip: ip.map(str::to_owned),
+            }
+        }
+
         assert_eq!(network_label(None), DASH);
-        assert_eq!(network_label(Some(("home", "10.0.0.5"))), "home · 10.0.0.5");
-        let long = network_label(Some(("a-very-long-network-name", "192.168.100.200")));
+        let home = wifi("home", Some("10.0.0.5"));
+        assert_eq!(network_label(Some(&home)), "home · 10.0.0.5");
+        let no_ip = wifi("home", None);
+        assert_eq!(network_label(Some(&no_ip)), "home · —");
+        let long = wifi("a-very-long-network-name", Some("192.168.100.200"));
+        let long = network_label(Some(&long));
         assert!(long.ends_with('…'));
         assert!(long.chars().count() <= 28);
         assert_eq!(battery_label(None), DASH);

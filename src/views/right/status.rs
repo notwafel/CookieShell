@@ -1,14 +1,63 @@
-//! Status icons: volume (with scroll) and battery.
+//! Status icons: wifi bars, bluetooth, volume (with scroll) and battery.
 
-use iced::widget::{mouse_area, row, text};
-use iced::{Alignment, Element, mouse};
+use iced::widget::{Row, Space, container, mouse_area, row, text};
+use iced::{Alignment, Background, Border, Color, Element, Length, mouse};
 
 use crate::app::{App, Message};
 use crate::services::ServiceState;
 use crate::services::audio::AudioState;
+use crate::services::network::{WifiState, signal_bars};
 use crate::surfaces::menu::{MenuEntry, MenuKind, MenuState};
 use crate::theme::Theme;
-use crate::widgets::icon::{self, BATTERY, VOLUME, VOLUME_MUTED};
+use crate::widgets::icon::{self, BATTERY, BLUETOOTH, VOLUME, VOLUME_MUTED, WIFI};
+
+/// Four bars filled by signal strength, or the slashed icon when off.
+pub fn wifi<'a>(state: &WifiState, theme: &Theme) -> Element<'a, Message> {
+    if !state.enabled || state.ssid.is_empty() {
+        return icon::icon(WIFI, super::icon_size(theme), theme.palette.muted);
+    }
+
+    let filled = signal_bars(state.strength);
+    let size = super::icon_size(theme);
+    let mut bars = Row::new()
+        .align_y(Alignment::End)
+        .height(Length::Fixed(size))
+        .spacing(2);
+
+    for level in 1..=4u8 {
+        let height = size * f32::from(level) / 5.0;
+        let color = if level <= filled {
+            theme.palette.fg
+        } else {
+            Color {
+                a: 0.25,
+                ..theme.palette.muted
+            }
+        };
+        bars = bars.push(
+            container(Space::new())
+                .width(Length::Fixed(3.0))
+                .height(Length::Fixed(height))
+                .style(move |_| container::Style {
+                    background: Some(Background::Color(color)),
+                    border: Border::default().rounded(1),
+                    ..container::Style::default()
+                }),
+        );
+    }
+
+    bars.into()
+}
+
+/// Bluetooth glyph, dimmed while the adapter is off.
+pub fn bluetooth<'a>(enabled: bool, theme: &Theme) -> Element<'a, Message> {
+    let color = if enabled {
+        theme.palette.fg
+    } else {
+        theme.palette.muted
+    };
+    icon::icon(BLUETOOTH, super::icon_size(theme), color)
+}
 
 /// Volume icon; click opens the volume menu, scroll steps the volume.
 pub fn volume<'a>(muted: bool, theme: &Theme) -> Element<'a, Message> {
@@ -28,13 +77,9 @@ pub fn volume<'a>(muted: bool, theme: &Theme) -> Element<'a, Message> {
     .into()
 }
 
-/// Battery icon and percent; red when low.
-pub fn battery<'a>(percent: u8, theme: &Theme) -> Element<'a, Message> {
-    let color = if percent <= 15 {
-        theme.palette.danger
-    } else {
-        theme.palette.fg
-    };
+/// Battery icon and percent; red when low, accent while charging.
+pub fn battery<'a>(percent: u8, charging: bool, theme: &Theme) -> Element<'a, Message> {
+    let color = battery_color(percent, charging, theme);
 
     row![
         icon::icon(BATTERY, super::icon_size(theme), color),
@@ -45,6 +90,17 @@ pub fn battery<'a>(percent: u8, theme: &Theme) -> Element<'a, Message> {
     .align_y(Alignment::Center)
     .spacing(3)
     .into()
+}
+
+/// Low charge wins over charging, so a nearly empty battery stays red.
+fn battery_color(percent: u8, charging: bool, theme: &Theme) -> Color {
+    if percent <= 15 {
+        theme.palette.danger
+    } else if charging {
+        theme.palette.accent
+    } else {
+        theme.palette.fg
+    }
 }
 
 /// Volume menu: slider, sink mute and microphone mute.
@@ -129,6 +185,30 @@ mod tests {
             scroll_direction(mouse::ScrollDelta::Pixels { x: 0.0, y: 0.0 }),
             0
         );
+    }
+
+    #[test]
+    fn battery_color_prefers_danger_then_accent() {
+        let theme = Theme::from_config(&Config::default());
+        assert_eq!(battery_color(10, true, &theme), theme.palette.danger);
+        assert_eq!(battery_color(80, true, &theme), theme.palette.accent);
+        assert_eq!(battery_color(80, false, &theme), theme.palette.fg);
+    }
+
+    #[test]
+    fn wifi_bars_and_off_icon_build() {
+        let theme = Theme::from_config(&Config::default());
+        let connected = WifiState {
+            ssid: "home".to_owned(),
+            strength: 70,
+            secured: true,
+            enabled: true,
+            ip: Some("10.0.0.5".to_owned()),
+        };
+        let _ = wifi(&connected, &theme);
+        let _ = wifi(&WifiState::default(), &theme);
+        let _ = bluetooth(true, &theme);
+        let _ = bluetooth(false, &theme);
     }
 
     #[test]

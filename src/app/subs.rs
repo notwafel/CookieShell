@@ -6,7 +6,7 @@ use std::time::Duration;
 use iced::Subscription;
 
 use crate::ipc;
-use crate::services::{audio, hostinfo, sysinfo, weather};
+use crate::services::{audio, battery, bluetooth, hostinfo, network, sysinfo, weather};
 use crate::surfaces::menu::MenuKind;
 use crate::tabs::Tab;
 
@@ -35,6 +35,9 @@ impl App {
                 self.cfg.bar.hide_on_fullscreen && self.feed.fullscreen().is_some(),
                 self.menu.open && self.menu.kind == MenuKind::Volume,
             ),
+            network::subscription(),
+            bluetooth::subscription(),
+            battery::subscription(),
             volume_flush(self.pending_volume_steps != 0),
             hostinfo::updates_subscription(),
             iced::event::listen_with(keyboard_event),

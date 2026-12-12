@@ -24,7 +24,10 @@ use crate::model::island::IslandState;
 use crate::model::panel::PanelState;
 use crate::services::ServiceState;
 use crate::services::audio::AudioState;
+use crate::services::battery::BatteryState;
+use crate::services::bluetooth::BtState;
 use crate::services::hostinfo::HostInfo;
+use crate::services::network::WifiState;
 use crate::services::power;
 use crate::services::sysinfo::Snapshot;
 use crate::services::weather::Weather;
@@ -52,10 +55,12 @@ pub struct App {
     pub sys: ServiceState<Snapshot>,
     /// Static host facts, read once at startup; uptime and updates refresh.
     pub host: HostInfo,
-    /// WiFi `(SSID, IP)`; stays `None` until Task 14 wires the service.
-    pub wifi: Option<(String, String)>,
-    /// Battery percentage; stays `None` until Task 16 wires the service.
-    pub battery: Option<u8>,
+    /// WiFi reading from NetworkManager.
+    pub network: ServiceState<WifiState>,
+    /// Bluetooth adapter and devices from BlueZ.
+    pub bluetooth: ServiceState<BtState>,
+    /// Battery reading from `/sys/class/power_supply`.
+    pub battery: ServiceState<BatteryState>,
     /// Default sink and source reading from the audio service.
     pub audio: ServiceState<AudioState>,
     /// Contents of the open menu surface.

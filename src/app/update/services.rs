@@ -11,6 +11,10 @@ use crate::ipc::proto::StateSnapshot;
 use crate::ipc::server::Request;
 use crate::model::desktops::DesktopSet;
 use crate::model::feed::FeedState;
+use crate::services::ServiceState;
+use crate::services::battery::BatteryState;
+use crate::services::bluetooth::BtState;
+use crate::services::network::WifiState;
 use crate::services::weather::Weather;
 use crate::tabs::Tab;
 use crate::theme::Theme;
@@ -52,6 +56,24 @@ pub fn driftwm_offline(app: &mut App) -> Task<Message> {
 /// Latest weather fetch; `None` hides the label until the next success.
 pub fn weather(app: &mut App, weather: Option<Weather>) -> Task<Message> {
     app.weather = weather;
+    Task::none()
+}
+
+/// Latest WiFi reading from the network stream.
+pub fn network(app: &mut App, state: ServiceState<WifiState>) -> Task<Message> {
+    app.network = state;
+    Task::none()
+}
+
+/// Latest BlueZ reading from the bluetooth stream.
+pub fn bluetooth(app: &mut App, state: ServiceState<BtState>) -> Task<Message> {
+    app.bluetooth = state;
+    Task::none()
+}
+
+/// Latest battery reading from the 30 s poll.
+pub fn battery(app: &mut App, state: ServiceState<BatteryState>) -> Task<Message> {
+    app.battery = state;
     Task::none()
 }
 

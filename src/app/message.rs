@@ -8,6 +8,9 @@ use crate::ipc::proto::StateSnapshot;
 use crate::ipc::server::Request;
 use crate::services::ServiceState;
 use crate::services::audio::AudioState;
+use crate::services::battery::BatteryState;
+use crate::services::bluetooth::BtState;
+use crate::services::network::WifiState;
 use crate::services::power;
 use crate::services::sysinfo::Snapshot;
 use crate::services::weather::Weather;
@@ -43,6 +46,12 @@ pub enum Message {
     PanelDismiss,
     /// Default sink/source reading, or why `wpctl` did not answer.
     Audio(ServiceState<AudioState>),
+    /// WiFi reading, or why NetworkManager did not answer.
+    Network(ServiceState<WifiState>),
+    /// Bluetooth adapter and devices, or why BlueZ did not answer.
+    Bluetooth(ServiceState<BtState>),
+    /// Battery reading, or why there is no battery.
+    Battery(ServiceState<BatteryState>),
     /// Result of a volume or mute command; only failures carry text.
     AudioCommand(Result<(), String>),
     /// One wheel notch on the volume icon.
