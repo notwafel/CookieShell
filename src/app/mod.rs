@@ -71,6 +71,8 @@ pub struct App {
     pub music_clock: Option<MusicClock>,
     /// Progress fraction while dragging, before the seek is committed.
     pub music_seek_preview: Option<f32>,
+    /// Last loaded artwork, kept across a transient `Unavailable` poll.
+    pub music_art: Option<(String, iced::widget::image::Handle)>,
     /// Contents of the open menu surface.
     pub menu: MenuState,
     /// Power action waiting for its second click within the confirm window.

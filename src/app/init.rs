@@ -43,6 +43,7 @@ impl App {
             music: ServiceState::Unavailable("waiting for the first sample"),
             music_clock: None,
             music_seek_preview: None,
+            music_art: None,
             menu: MenuState::default(),
             pending_confirm: None,
             last_volume_step: None,

@@ -17,10 +17,13 @@ pub fn state(app: &mut App, mut state: ServiceState<PlayerState>) -> Task<Messag
     let before = views::island::play_label(app);
     match &mut state {
         ServiceState::Ready(player) => {
-            // Polls carry no artwork; keep the handle while the URL is unchanged.
-            if let ServiceState::Ready(old) = &app.music {
-                if old.art_url == player.art_url {
-                    player.art = old.art.clone();
+            // Polls carry no artwork; keep the last loaded handle while the URL
+            // is unchanged, even across a transient `Unavailable` reading.
+            if player.art.is_none() {
+                if let Some((url, handle)) = &app.music_art {
+                    if player.art_url.as_deref() == Some(url.as_str()) {
+                        player.art = Some(handle.clone());
+                    }
                 }
             }
             reset_clock(app, player.position_ms);
@@ -90,13 +93,13 @@ pub fn seek(app: &mut App, fraction: f32) -> Task<Message> {
 
 /// Artwork loaded out of band; ignore a load for a track that already changed.
 pub fn art(app: &mut App, url: String, bytes: Option<Vec<u8>>) -> Task<Message> {
-    let ServiceState::Ready(player) = &mut app.music else {
-        return Task::none();
-    };
-    if player.art_url.as_deref() != Some(url.as_str()) {
-        return Task::none();
+    let handle = bytes.map(Handle::from_bytes);
+    app.music_art = handle.as_ref().map(|handle| (url.clone(), handle.clone()));
+    if let ServiceState::Ready(player) = &mut app.music {
+        if player.art_url.as_deref() == Some(url.as_str()) {
+            player.art = handle;
+        }
     }
-    player.art = bytes.map(Handle::from_bytes);
     Task::none()
 }
 
@@ -147,7 +150,13 @@ fn refresh_island(app: &mut App, before: Option<&'static str>) -> Task<Message> 
     if views::island::play_label(app) == before {
         return Task::none();
     }
-    app.menu = views::island::quick_menu(app);
+    let menu = views::island::quick_menu(app);
+    // A player that died with no audio leaves nothing to show; an empty menu
+    // surface would otherwise stay mapped.
+    if menu.entries.is_empty() {
+        return super::panel::panel_dismiss(app);
+    }
+    app.menu = menu;
     surfaces::resize_menu(app)
 }
 
@@ -163,5 +172,34 @@ mod tests {
         );
         assert_eq!(seek_target(1.0, 119_500, 120_000), Some((120_000, 500_000)));
         assert_eq!(seek_target(0.1, 30_000, 120_000), None);
+    }
+
+    #[test]
+    fn artwork_survives_a_transient_unavailable_poll() {
+        fn player(art_url: Option<&str>) -> ServiceState<PlayerState> {
+            ServiceState::Ready(PlayerState {
+                status: Playback::Paused,
+                title: "Song".to_owned(),
+                artist: String::new(),
+                album: String::new(),
+                art_url: art_url.map(str::to_owned),
+                art: None,
+                position_ms: 0,
+                length_ms: None,
+                can_go_next: false,
+                can_go_previous: false,
+            })
+        }
+
+        let mut app = App::new(crate::config::Config::default());
+        let url = "file:///tmp/a.png".to_owned();
+        app.music = player(Some(&url));
+        let _ = art(&mut app, url.clone(), Some(vec![1, 2, 3]));
+        let _ = state(&mut app, ServiceState::Unavailable("bus went away"));
+        let _ = state(&mut app, player(Some(&url)));
+        let ServiceState::Ready(ready) = &app.music else {
+            panic!("player is back");
+        };
+        assert!(ready.art.is_some());
     }
 }
