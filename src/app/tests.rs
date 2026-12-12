@@ -467,6 +467,48 @@ fn mute_toggles_the_audio_state_without_spawning() {
     assert_eq!(audio.volume, 50);
 }
 
+#[test]
+fn island_menu_opens_for_audio_or_music() {
+    fn player() -> ServiceState<crate::services::mpris::PlayerState> {
+        ServiceState::Ready(crate::services::mpris::PlayerState {
+            status: crate::services::mpris::Playback::Paused,
+            title: "Song".to_owned(),
+            artist: String::new(),
+            album: String::new(),
+            art_url: None,
+            art: None,
+            position_ms: 0,
+            length_ms: None,
+            can_go_next: false,
+            can_go_previous: false,
+        })
+    }
+
+    fn audio() -> ServiceState<crate::services::audio::AudioState> {
+        ServiceState::Ready(crate::services::audio::AudioState {
+            volume: 50,
+            muted: false,
+            mic_volume: 0,
+            mic_muted: false,
+            mic_available: false,
+        })
+    }
+
+    let mut app = App::new(Config::default());
+    let _ = app.update(Message::OpenIslandMenu);
+    assert!(!app.menu.open);
+
+    app.music = player();
+    let _ = app.update(Message::OpenIslandMenu);
+    assert!(app.menu.open);
+
+    app.menu.open = false;
+    app.music = ServiceState::Unavailable("no player");
+    app.audio = audio();
+    let _ = app.update(Message::OpenIslandMenu);
+    assert!(app.menu.open);
+}
+
 fn volume(app: &App) -> Option<u8> {
     match &app.audio {
         ServiceState::Ready(audio) => Some(audio.volume),

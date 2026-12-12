@@ -3,6 +3,7 @@
 pub mod desktops;
 pub mod feed;
 pub mod island;
+pub mod music;
 pub mod panel;
 
 pub use desktops::{DesktopSet, DesktopState, DesktopView};

@@ -3,8 +3,6 @@
 use std::path::PathBuf;
 use std::sync::OnceLock;
 
-use iced::widget::image::Handle;
-
 use super::{ART_LIMIT, ART_TIMEOUT, art_cache_key};
 
 /// A `file://` URL becomes a local path; http(s) stays a URL.
@@ -43,7 +41,7 @@ fn hex(byte: u8) -> Option<u8> {
     }
 }
 
-pub(super) async fn load_art(url: &str) -> Option<Handle> {
+pub(super) async fn load_art(url: &str) -> Option<Vec<u8>> {
     let bytes = if url.starts_with("http://") || url.starts_with("https://") {
         let path = art_cache_path(url)?;
         match tokio::fs::read(&path).await {
@@ -63,19 +61,23 @@ pub(super) async fn load_art(url: &str) -> Option<Handle> {
     if bytes.is_empty() || bytes.len() as u64 > ART_LIMIT {
         return None;
     }
-    Some(Handle::from_bytes(bytes))
+    Some(bytes)
 }
 
 async fn fetch_art(url: &str) -> Option<Vec<u8>> {
     let client = art_client()?;
-    let response = client.get(url).send().await.ok()?.error_for_status().ok()?;
+    let mut response = client.get(url).send().await.ok()?.error_for_status().ok()?;
     if response.content_length().is_some_and(|len| len > ART_LIMIT) {
         return None;
     }
-    // shortcut: the body is buffered before the size cap is checked; stream it
-    // if a player ever serves oversized artwork.
-    let bytes = response.bytes().await.ok()?;
-    (bytes.len() as u64 <= ART_LIMIT).then(|| bytes.to_vec())
+    let mut bytes = Vec::new();
+    while let Some(chunk) = response.chunk().await.ok()? {
+        if bytes.len() as u64 + chunk.len() as u64 > ART_LIMIT {
+            return None;
+        }
+        bytes.extend_from_slice(&chunk);
+    }
+    (!bytes.is_empty()).then_some(bytes)
 }
 
 fn art_client() -> Option<&'static reqwest::Client> {

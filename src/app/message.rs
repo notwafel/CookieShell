@@ -71,8 +71,15 @@ pub enum Message {
     MusicTick,
     /// A player control from the Music tab or the island menu.
     MusicAction(mpris::Command),
+    /// Progress-bar drag, as a fraction of the track; no command is sent.
+    MusicSeekPreview(f32),
     /// Progress-bar release, as a fraction of the track.
     MusicSeek(f32),
+    /// Artwork loaded out of band for `url`; `None` means the load failed.
+    MusicArt {
+        url: String,
+        bytes: Option<Vec<u8>>,
+    },
     /// Result of a player command; only failures carry text.
     MusicCommand(Result<(), String>),
     OpenPowerMenu,
@@ -106,6 +113,7 @@ impl Message {
                 | Message::MuteToggle
                 | Message::MicMuteToggle
                 | Message::MusicAction(_)
+                | Message::MusicSeekPreview(_)
                 | Message::MusicSeek(_)
                 | Message::OpenPowerMenu
                 | Message::OpenVolumeMenu

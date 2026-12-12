@@ -145,26 +145,11 @@ fn filters_bus_names_and_prefers_a_playing_player() {
         ]
     );
 
-    let players = vec![
-        (
-            "org.mpris.MediaPlayer2.spotify".to_owned(),
-            Playback::Paused,
-        ),
-        ("org.mpris.MediaPlayer2.mpv".to_owned(), Playback::Playing),
-    ];
-    assert_eq!(
-        pick_player(&players).map(String::as_str),
-        Some("org.mpris.MediaPlayer2.mpv")
-    );
-    let paused = vec![(
-        "org.mpris.MediaPlayer2.spotify".to_owned(),
-        Playback::Paused,
-    )];
-    assert_eq!(
-        pick_player(&paused).map(String::as_str),
-        Some("org.mpris.MediaPlayer2.spotify")
-    );
-    assert_eq!(pick_player(&[]), None);
+    let statuses = [Playback::Paused, Playback::Playing];
+    assert_eq!(preference_order(&statuses), vec![1, 0]);
+    let statuses = [Playback::Paused, Playback::Stopped];
+    assert_eq!(preference_order(&statuses), vec![0, 1]);
+    assert_eq!(preference_order(&[]), Vec::<usize>::new());
 }
 
 #[test]

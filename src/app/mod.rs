@@ -21,6 +21,7 @@ use crate::config::Config;
 use crate::model::desktops::{DesktopSet, DesktopState};
 use crate::model::feed::FeedState;
 use crate::model::island::IslandState;
+use crate::model::music::MusicClock;
 use crate::model::panel::PanelState;
 use crate::services::ServiceState;
 use crate::services::audio::AudioState;
@@ -66,10 +67,10 @@ pub struct App {
     pub audio: ServiceState<AudioState>,
     /// MPRIS player reading; `Unavailable` hides the Music tab body.
     pub music: ServiceState<PlayerState>,
-    /// Position reading that `music_position_at` belongs to.
-    pub music_position_base: u64,
-    /// Instant of the last authoritative position reading.
-    pub music_position_at: Option<Instant>,
+    /// Authoritative position reading for interpolation; `None` without a player.
+    pub music_clock: Option<MusicClock>,
+    /// Progress fraction while dragging, before the seek is committed.
+    pub music_seek_preview: Option<f32>,
     /// Contents of the open menu surface.
     pub menu: MenuState,
     /// Power action waiting for its second click within the confirm window.

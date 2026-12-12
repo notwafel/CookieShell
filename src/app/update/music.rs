@@ -3,22 +3,29 @@
 use std::time::Instant;
 
 use iced::Task;
+use iced::widget::image::Handle;
 
 use crate::app::{App, Message, surfaces};
+use crate::model::music::MusicClock;
 use crate::services::ServiceState;
 use crate::services::mpris::{self, Command, Playback, PlayerState};
 use crate::surfaces::menu::MenuKind;
 use crate::views;
 
-/// Store the latest reading and restart the interpolation base.
-pub fn state(app: &mut App, state: ServiceState<PlayerState>) -> Task<Message> {
+/// Store the latest reading and restart the interpolation clock.
+pub fn state(app: &mut App, mut state: ServiceState<PlayerState>) -> Task<Message> {
     let before = views::island::play_label(app);
-    match &state {
+    match &mut state {
         ServiceState::Ready(player) => {
-            app.music_position_base = player.position_ms;
-            app.music_position_at = Some(Instant::now());
+            // Polls carry no artwork; keep the handle while the URL is unchanged.
+            if let ServiceState::Ready(old) = &app.music {
+                if old.art_url == player.art_url {
+                    player.art = old.art.clone();
+                }
+            }
+            reset_clock(app, player.position_ms);
         }
-        ServiceState::Unavailable(_) => app.music_position_at = None,
+        ServiceState::Unavailable(_) => app.music_clock = None,
     }
     app.music = state;
     refresh_island(app, before)
@@ -26,18 +33,17 @@ pub fn state(app: &mut App, state: ServiceState<PlayerState>) -> Task<Message> {
 
 /// 250 ms tick: advance the stored position while playing.
 pub fn tick(app: &mut App) -> Task<Message> {
-    let Some(base_at) = app.music_position_at else {
-        return Task::none();
-    };
     let ServiceState::Ready(player) = &mut app.music else {
         return Task::none();
     };
     if !player.status.is_playing() {
         return Task::none();
     }
-    let position =
-        mpris::interpolate_position(app.music_position_base, base_at, true, Instant::now());
-    player.position_ms = mpris::clamp_position(position, player.length_ms);
+    let Some(clock) = app.music_clock else {
+        return Task::none();
+    };
+    player.position_ms =
+        mpris::clamp_position(clock.position(true, Instant::now()), player.length_ms);
     Task::none()
 }
 
@@ -51,34 +57,47 @@ pub fn action(app: &mut App, command: Command) -> Task<Message> {
             } else {
                 Playback::Playing
             };
-            app.music_position_base = player.position_ms;
-            app.music_position_at = Some(Instant::now());
+            let position = player.position_ms;
+            reset_clock(app, position);
         }
     }
     let refresh = refresh_island(app, before);
     Task::batch([refresh, run(command)])
 }
 
+/// Drag preview: move the knob without sending a command.
+pub fn seek_preview(app: &mut App, fraction: f32) -> Task<Message> {
+    app.music_seek_preview = fraction.is_finite().then(|| fraction.clamp(0.0, 1.0));
+    Task::none()
+}
+
 /// Progress-bar release: seek forward to the clicked fraction.
 pub fn seek(app: &mut App, fraction: f32) -> Task<Message> {
+    app.music_seek_preview = None;
     let ServiceState::Ready(player) = &mut app.music else {
         return Task::none();
     };
     let Some(length) = player.length_ms else {
         return Task::none();
     };
-    let delta = mpris::seek_delta_us(fraction, player.position_ms, length);
-    if delta <= 0 {
+    let Some((target, delta)) = seek_target(fraction, player.position_ms, length) else {
+        return Task::none();
+    };
+    player.position_ms = target;
+    reset_clock(app, target);
+    run(Command::Seek(delta))
+}
+
+/// Artwork loaded out of band; ignore a load for a track that already changed.
+pub fn art(app: &mut App, url: String, bytes: Option<Vec<u8>>) -> Task<Message> {
+    let ServiceState::Ready(player) = &mut app.music else {
+        return Task::none();
+    };
+    if player.art_url.as_deref() != Some(url.as_str()) {
         return Task::none();
     }
-    let target = player
-        .position_ms
-        .saturating_add(delta as u64 / 1000)
-        .min(length);
-    player.position_ms = target;
-    app.music_position_base = target;
-    app.music_position_at = Some(Instant::now());
-    run(Command::Seek(delta))
+    player.art = bytes.map(Handle::from_bytes);
+    Task::none()
 }
 
 /// Player command result; only failures matter.
@@ -87,6 +106,26 @@ pub fn command(_app: &mut App, result: Result<(), String>) -> Task<Message> {
         tracing::warn!(%error, "player command failed");
     }
     Task::none()
+}
+
+fn reset_clock(app: &mut App, base_ms: u64) {
+    let now = Instant::now();
+    match &mut app.music_clock {
+        Some(clock) => clock.reset(base_ms, now),
+        None => app.music_clock = Some(MusicClock::new(base_ms, now)),
+    }
+}
+
+/// Target position and relative delta for a seek; `None` when it cannot move.
+fn seek_target(fraction: f32, position_ms: u64, length_ms: u64) -> Option<(u64, i64)> {
+    let delta = mpris::seek_delta_us(fraction, position_ms, length_ms);
+    if delta <= 0 {
+        return None;
+    }
+    let target = position_ms
+        .saturating_add(delta as u64 / 1000)
+        .min(length_ms);
+    Some((target, delta))
 }
 
 fn run(command: Command) -> Task<Message> {
@@ -110,4 +149,19 @@ fn refresh_island(app: &mut App, before: Option<&'static str>) -> Task<Message> 
     }
     app.menu = views::island::quick_menu(app);
     surfaces::resize_menu(app)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn seek_clamps_its_local_target_to_the_track_length() {
+        assert_eq!(
+            seek_target(0.5, 30_000, 120_000),
+            Some((60_000, 30_000_000))
+        );
+        assert_eq!(seek_target(1.0, 119_500, 120_000), Some((120_000, 500_000)));
+        assert_eq!(seek_target(0.1, 30_000, 120_000), None);
+    }
 }

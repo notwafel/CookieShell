@@ -54,9 +54,11 @@ pub fn open_volume_menu(app: &mut App) -> Task<Message> {
     open_menu(app, status::menu(app))
 }
 
-/// Island right click: the quick menu; nothing without audio.
+/// Island right click: the quick menu; nothing without audio or a player.
 pub fn open_island_menu(app: &mut App) -> Task<Message> {
-    if !matches!(app.audio, ServiceState::Ready(_)) {
+    let audio = matches!(app.audio, ServiceState::Ready(_));
+    let music = matches!(app.music, ServiceState::Ready(_));
+    if !audio && !music {
         return Task::none();
     }
     open_menu(app, views::island::quick_menu(app))

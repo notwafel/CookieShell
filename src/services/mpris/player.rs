@@ -1,10 +1,10 @@
 //! Session-bus discovery, player reads and the poll stream.
 
 use std::collections::HashMap;
-use std::future::Future;
 
 use futures::stream::{self, Stream};
 use iced::Subscription;
+use tokio::sync::mpsc;
 use zbus::zvariant::OwnedValue;
 use zbus::{Connection, Proxy};
 
@@ -13,23 +13,20 @@ use crate::services::ServiceState;
 
 use super::art::load_art;
 use super::{
-    CALL_TIMEOUT, Command, Error, POLL, Playback, PlayerState, is_player, length_from_pairs,
-    metadata_pairs, track_from_pairs,
+    CALL_TIMEOUT, Command, Error, POLL, Playback, PlayerState, length_from_pairs, metadata_pairs,
+    player_names, preference_order, track_from_pairs,
 };
 
 const PATH: &str = "/org/mpris/MediaPlayer2";
 const PLAYER: &str = "org.mpris.MediaPlayer2.Player";
 
-/// Read the preferred player, or `None` when no player answers.
-pub async fn get() -> Result<Option<PlayerState>, Error> {
-    let conn = Connection::session().await?;
-    read(&conn).await
-}
-
 /// Send one control to the preferred player.
 pub async fn command(command: Command) -> Result<(), Error> {
     let conn = Connection::session().await?;
-    let proxy = select(&conn).await?.ok_or(Error::NoPlayer)?;
+    let proxy = match tokio::time::timeout(CALL_TIMEOUT, select(&conn)).await {
+        Ok(result) => result?.ok_or(Error::NoPlayer)?,
+        Err(_) => return Err(Error::Timeout),
+    };
     match command {
         Command::PlayPause => call(&proxy, "PlayPause", &()).await,
         Command::Next => call(&proxy, "Next", &()).await,
@@ -43,23 +40,29 @@ pub fn subscription(key: (bool, bool)) -> Subscription<Message> {
     Subscription::run_with(key, stream)
 }
 
-async fn read(conn: &Connection) -> Result<Option<PlayerState>, Error> {
-    let mut fallback = None;
-    for name in player_names(conn).await? {
-        let Ok(proxy) = Proxy::new_owned(conn.clone(), name, PATH, PLAYER).await else {
-            continue;
-        };
-        let Some(status) = timed(proxy.get_property::<String>("PlaybackStatus")).await else {
-            continue;
-        };
-        let Some(metadata) =
-            timed(proxy.get_property::<HashMap<String, OwnedValue>>("Metadata")).await
+/// One overall deadline for a whole poll pass, not one per property.
+async fn read(conn: &Connection, previous_ms: u64) -> Result<Option<PlayerState>, Error> {
+    match tokio::time::timeout(CALL_TIMEOUT, read_inner(conn, previous_ms)).await {
+        Ok(result) => result,
+        Err(_) => Err(Error::Timeout),
+    }
+}
+
+async fn read_inner(conn: &Connection, previous_ms: u64) -> Result<Option<PlayerState>, Error> {
+    for (proxy, status) in candidates(conn).await? {
+        let Ok(metadata) = proxy
+            .get_property::<HashMap<String, OwnedValue>>("Metadata")
+            .await
         else {
             continue;
         };
         let pairs = metadata_pairs(&metadata);
         let (title, artist, album, art_url) = track_from_pairs(&pairs);
-        let status = Playback::from_status(&status);
+        let position_ms = match proxy.get_property::<i64>("Position").await {
+            Ok(micros) => (micros.max(0) as u64) / 1000,
+            // A failed read must not restart the bar at zero.
+            Err(_) => previous_ms,
+        };
         let state = PlayerState {
             status,
             title,
@@ -67,28 +70,47 @@ async fn read(conn: &Connection) -> Result<Option<PlayerState>, Error> {
             album,
             art_url,
             art: None,
-            position_ms: timed(proxy.get_property::<i64>("Position"))
-                .await
-                .map_or(0, |micros| (micros.max(0) as u64) / 1000),
+            position_ms,
             length_ms: length_from_pairs(&pairs),
-            can_go_next: timed(proxy.get_property::<bool>("CanGoNext"))
+            can_go_next: proxy
+                .get_property::<bool>("CanGoNext")
                 .await
                 .unwrap_or(false),
-            can_go_previous: timed(proxy.get_property::<bool>("CanGoPrevious"))
+            can_go_previous: proxy
+                .get_property::<bool>("CanGoPrevious")
                 .await
                 .unwrap_or(false),
         };
-        if status.is_playing() {
-            return Ok(Some(state));
-        }
-        if fallback.is_none() {
-            fallback = Some(state);
-        }
+        return Ok(Some(state));
     }
-    Ok(fallback)
+    Ok(None)
 }
 
-async fn player_names(conn: &Connection) -> Result<Vec<String>, Error> {
+/// Readable players in preference order: playing first, then bus order.
+async fn candidates(conn: &Connection) -> Result<Vec<(Proxy<'static>, Playback)>, Error> {
+    let mut readable = Vec::new();
+    for name in bus_names(conn).await? {
+        let Ok(proxy) = Proxy::new_owned(conn.clone(), name, PATH, PLAYER).await else {
+            continue;
+        };
+        let Ok(status) = proxy.get_property::<String>("PlaybackStatus").await else {
+            continue;
+        };
+        readable.push((proxy, Playback::from_status(&status)));
+    }
+
+    let statuses: Vec<Playback> = readable.iter().map(|(_, status)| *status).collect();
+    let mut slots: Vec<Option<_>> = readable.into_iter().map(Some).collect();
+    let mut ordered = Vec::with_capacity(slots.len());
+    for index in preference_order(&statuses) {
+        if let Some(player) = slots[index].take() {
+            ordered.push(player);
+        }
+    }
+    Ok(ordered)
+}
+
+async fn bus_names(conn: &Connection) -> Result<Vec<String>, Error> {
     let dbus = match tokio::time::timeout(CALL_TIMEOUT, zbus::fdo::DBusProxy::new(conn)).await {
         Ok(Ok(proxy)) => proxy,
         Ok(Err(error)) => return Err(Error::Bus(error)),
@@ -99,30 +121,19 @@ async fn player_names(conn: &Connection) -> Result<Vec<String>, Error> {
         Ok(Err(error)) => return Err(Error::Bus(error.into())),
         Err(_) => return Err(Error::Timeout),
     };
-    Ok(names
+    let names: Vec<String> = names
         .into_iter()
-        .filter(|name| is_player(name.as_str()))
         .map(|name| name.as_str().to_owned())
-        .collect())
+        .collect();
+    Ok(player_names(&names).into_iter().cloned().collect())
 }
 
 async fn select(conn: &Connection) -> Result<Option<Proxy<'static>>, Error> {
-    let mut fallback = None;
-    for name in player_names(conn).await? {
-        let Ok(proxy) = Proxy::new_owned(conn.clone(), name, PATH, PLAYER).await else {
-            continue;
-        };
-        let Some(status) = timed(proxy.get_property::<String>("PlaybackStatus")).await else {
-            continue;
-        };
-        if Playback::from_status(&status).is_playing() {
-            return Ok(Some(proxy));
-        }
-        if fallback.is_none() {
-            fallback = Some(proxy);
-        }
-    }
-    Ok(fallback)
+    Ok(candidates(conn)
+        .await?
+        .into_iter()
+        .next()
+        .map(|(proxy, _)| proxy))
 }
 
 async fn call<B>(proxy: &Proxy<'_>, method: &str, body: &B) -> Result<(), Error>
@@ -136,23 +147,27 @@ where
     }
 }
 
-async fn timed<T>(future: impl Future<Output = zbus::Result<T>>) -> Option<T> {
-    match tokio::time::timeout(CALL_TIMEOUT, future).await {
-        Ok(Ok(value)) => Some(value),
-        _ => None,
-    }
-}
-
-#[derive(Default)]
 struct Poll {
     conn: Option<Connection>,
     first: bool,
     warned: bool,
     art_url: Option<String>,
-    art: Option<iced::widget::image::Handle>,
+    position_ms: u64,
+    art_tx: mpsc::UnboundedSender<String>,
 }
 
 impl Poll {
+    fn new(art_tx: mpsc::UnboundedSender<String>) -> Self {
+        Self {
+            conn: None,
+            first: false,
+            warned: false,
+            art_url: None,
+            position_ms: 0,
+            art_tx,
+        }
+    }
+
     async fn next(&mut self) -> Message {
         if !self.first {
             tokio::time::sleep(POLL).await;
@@ -170,10 +185,17 @@ impl Poll {
         let Some(conn) = self.conn.clone() else {
             return unavailable();
         };
-        match read(&conn).await {
-            Ok(Some(mut player)) => {
+        match read(&conn, self.position_ms).await {
+            Ok(Some(player)) => {
                 self.warned = false;
-                self.attach_art(&mut player).await;
+                self.position_ms = player.position_ms;
+                // Artwork loads out of band; the player message never waits.
+                if player.art_url != self.art_url {
+                    self.art_url = player.art_url.clone();
+                    if let Some(url) = player.art_url.clone() {
+                        let _ = self.art_tx.send(url);
+                    }
+                }
                 Message::Music(ServiceState::Ready(player))
             }
             Ok(None) => unavailable(),
@@ -191,24 +213,20 @@ impl Poll {
             self.warned = true;
         }
     }
-
-    async fn attach_art(&mut self, player: &mut PlayerState) {
-        if player.art_url != self.art_url {
-            self.art_url = player.art_url.clone();
-            self.art = None;
-            if let Some(url) = player.art_url.as_deref() {
-                self.art = load_art(url).await;
-            }
-        }
-        player.art = self.art.clone();
-    }
 }
 
 fn stream(_key: &(bool, bool)) -> impl Stream<Item = Message> + use<> {
-    stream::unfold(Poll::default(), |mut poll| async move {
+    let (art_tx, art_rx) = mpsc::unbounded_channel();
+    let polls = stream::unfold(Poll::new(art_tx), |mut poll| async move {
         let message = poll.next().await;
         Some((message, poll))
-    })
+    });
+    let art = stream::unfold(art_rx, |mut art_rx| async move {
+        let url = art_rx.recv().await?;
+        let bytes = load_art(&url).await;
+        Some((Message::MusicArt { url, bytes }, art_rx))
+    });
+    stream::select(polls, art)
 }
 
 fn unavailable() -> Message {

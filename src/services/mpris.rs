@@ -14,7 +14,7 @@ use std::time::{Duration, Instant};
 use iced::widget::image::Handle;
 use zbus::zvariant::OwnedValue;
 
-pub use player::{command, get, subscription};
+pub use player::{command, subscription};
 
 /// Time between two polls.
 pub const POLL: Duration = Duration::from_secs(1);
@@ -184,13 +184,12 @@ pub fn player_names(names: &[String]) -> Vec<&String> {
     names.iter().filter(|name| is_player(name)).collect()
 }
 
-/// Prefer a playing player, else the first readable one.
-pub fn pick_player(players: &[(String, Playback)]) -> Option<&String> {
-    players
-        .iter()
-        .find(|(_, status)| status.is_playing())
-        .or_else(|| players.first())
-        .map(|(name, _)| name)
+/// Preferred player order: playing players first, then the rest in bus order.
+pub fn preference_order(statuses: &[Playback]) -> Vec<usize> {
+    (0..statuses.len())
+        .filter(|&index| statuses[index].is_playing())
+        .chain((0..statuses.len()).filter(|&index| !statuses[index].is_playing()))
+        .collect()
 }
 
 fn is_player(name: &str) -> bool {

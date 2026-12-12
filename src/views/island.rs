@@ -96,20 +96,22 @@ pub fn collapsed<'a>(model: &IslandModel, theme: &'a Theme) -> Element<'a, Messa
 
 /// Right-click quick menu: Play/Pause while a player exists, then Mute.
 pub fn quick_menu(app: &App) -> MenuState {
-    let muted = matches!(&app.audio, ServiceState::Ready(audio) if audio.muted);
-
     let mut entries = Vec::new();
     if let Some(label) = play_label(app) {
         entries.push(MenuEntry::row(
             label,
             Some(Message::MusicAction(mpris::Command::PlayPause)),
         ));
-        entries.push(MenuEntry::separator());
     }
-    entries.push(MenuEntry::row(
-        if muted { "Unmute" } else { "Mute" },
-        Some(Message::MuteToggle),
-    ));
+    if let ServiceState::Ready(audio) = &app.audio {
+        if !entries.is_empty() {
+            entries.push(MenuEntry::separator());
+        }
+        entries.push(MenuEntry::row(
+            if audio.muted { "Unmute" } else { "Mute" },
+            Some(Message::MuteToggle),
+        ));
+    }
 
     MenuState {
         open: true,
@@ -284,5 +286,12 @@ mod tests {
         let menu = quick_menu(&app);
         assert_eq!(menu.entries.len(), 1);
         assert_eq!(menu.entries[0].label, "Mute");
+
+        // A player without audio keeps Play/Pause and drops the dead Mute row.
+        app.music = player(Playback::Paused);
+        app.audio = ServiceState::Unavailable("no wpctl");
+        let menu = quick_menu(&app);
+        assert_eq!(menu.entries.len(), 1);
+        assert_eq!(menu.entries[0].label, "Play");
     }
 }

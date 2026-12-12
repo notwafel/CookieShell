@@ -13,8 +13,6 @@ use crate::widgets::{icon, pill, slider};
 
 const ART: f32 = 96.0;
 const DASH: &str = "—";
-/// Slider callback for a drag; only a release seeks, so this is ignored.
-const DRAG: f32 = -1.0;
 
 /// Music tab body; nothing player-related renders without a player.
 pub fn view(app: &App) -> Element<'_, Message> {
@@ -29,7 +27,12 @@ pub fn view(app: &App) -> Element<'_, Message> {
     let header = row![art(player, theme), info(player, theme), lyrics(app, theme)]
         .spacing(12)
         .align_y(Alignment::Start);
-    let body = column![header, progress(player, theme), controls(player, theme)].spacing(14);
+    let body = column![
+        header,
+        progress(player, app.music_seek_preview, theme),
+        controls(player, theme)
+    ]
+    .spacing(14);
 
     container(scrollable(body))
         .width(Length::Fill)
@@ -47,7 +50,7 @@ fn art<'a>(player: &PlayerState, theme: &Theme) -> Element<'a, Message> {
             .into(),
         None => container(Space::new()).width(ART).height(ART).into(),
     };
-    let surface = theme.palette.border;
+    let surface = theme.palette.bg;
 
     container(content)
         .width(ART)
@@ -95,15 +98,19 @@ fn lyrics<'a>(app: &App, theme: &Theme) -> Element<'a, Message> {
     }
 }
 
-fn progress<'a>(player: &PlayerState, theme: &Theme) -> Element<'a, Message> {
+fn progress<'a>(player: &PlayerState, preview: Option<f32>, theme: &Theme) -> Element<'a, Message> {
     let elapsed = human_duration(player.position_ms / 1000);
     let total = player
         .length_ms
         .map(|length| human_duration(length / 1000))
         .unwrap_or_else(|| DASH.to_owned());
+    let value = preview.map_or_else(
+        || progress_percent(player.position_ms, player.length_ms),
+        |fraction| (fraction.clamp(0.0, 1.0) * 100.0).round() as u8,
+    );
     let bar = slider::slider(
-        progress_percent(player.position_ms, player.length_ms),
-        |_| Message::MusicSeek(DRAG),
+        value,
+        |value| Message::MusicSeekPreview(f32::from(value) / 100.0),
         |value| Message::MusicSeek(f32::from(value) / 100.0),
         theme,
     );
