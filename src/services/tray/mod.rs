@@ -4,6 +4,7 @@
 //! another process owns the name, registers as a host. Items are polled on a
 //! short interval; the stream emits the whole state only when it changes.
 
+mod bus;
 pub mod dbusmenu;
 mod host;
 mod icon;

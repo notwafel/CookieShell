@@ -12,10 +12,11 @@ use zbus::Connection;
 use crate::app::Message;
 use crate::services::ServiceState;
 
+use super::bus::{bus_alive, item_signals, service_has_owner};
 use super::icon::IconCache;
 use super::item::read_item;
 use super::watcher::{Host, OwnerGuard, Watch};
-use super::{ITEM_INTERFACE, TrayMode, TrayState, WATCHER_NAME};
+use super::{TrayMode, TrayState, WATCHER_NAME};
 
 /// Safety-net poll while the watcher's signals cover registrations.
 pub const POLL: Duration = Duration::from_secs(2);
@@ -55,6 +56,11 @@ struct Tray {
     first: bool,
     warned: bool,
     done: bool,
+    /// `auto` already reported that another watcher owns the name.
+    hidden: bool,
+    /// Watcher interface and list; created with each connection so a retry
+    /// serves the same list it subscribes to.
+    watch: Option<(Watch, super::watcher::Watcher)>,
 }
 
 impl Tray {
@@ -70,6 +76,8 @@ impl Tray {
             first: true,
             warned: false,
             done: false,
+            hidden: false,
+            watch: None,
         }
     }
 
@@ -92,20 +100,41 @@ impl Tray {
                     tokio::time::sleep(RECONNECT).await;
                 }
                 self.first = false;
-                match self.connect().await {
+                if let Err(error) = self.open().await {
+                    self.warn(&error);
+                    continue;
+                }
+            }
+
+            if self.owner.is_none() {
+                match self.claim().await {
                     Ok(true) => {}
                     Ok(false) => {
-                        tracing::info!(
-                            "tray: another StatusNotifierWatcher owns the name; tray hidden"
-                        );
-                        self.done = true;
-                        return Some(self.emit(TrayState {
+                        // Another watcher owns the name. Report the empty tray
+                        // once and keep re-checking on the same connection, so
+                        // we take over when it goes away instead of hiding until
+                        // the shell restarts.
+                        if !self.hidden {
+                            self.hidden = true;
+                            tracing::info!(
+                                "tray: another StatusNotifierWatcher owns the name; tray hidden"
+                            );
+                        }
+                        let state = TrayState {
                             mode: self.mode,
                             ..TrayState::default()
-                        }));
+                        };
+                        if self.last.as_ref() != Some(&state) {
+                            return Some(self.emit(state));
+                        }
+                        tokio::time::sleep(RECONNECT).await;
+                        continue;
                     }
                     Err(error) => {
                         self.warn(&error);
+                        self.conn = None;
+                        self.signals = None;
+                        self.watch = None;
                         continue;
                     }
                 }
@@ -124,15 +153,31 @@ impl Tray {
                     self.owner = None;
                     self.changes = None;
                     self.signals = None;
+                    self.watch = None;
                 }
             }
         }
     }
 
-    async fn connect(&mut self) -> zbus::Result<bool> {
+    /// Open the bus connection and the item-signal stream.
+    async fn open(&mut self) -> zbus::Result<()> {
         let conn = Connection::session().await?;
         let signals = item_signals(&conn).await?;
-        let (watch, watcher) = Watch::new();
+        self.signals = Some(Box::pin(signals));
+        self.watch = Some(Watch::new());
+        self.conn = Some(conn);
+        Ok(())
+    }
+
+    /// Become the watcher, or a host in `force` mode. `false` means another
+    /// watcher owns the name.
+    async fn claim(&mut self) -> zbus::Result<bool> {
+        let Some(conn) = self.conn.clone() else {
+            return Ok(false);
+        };
+        let Some((watch, watcher)) = self.watch.clone() else {
+            return Ok(false);
+        };
         match super::watcher::claim(&conn, watcher).await? {
             Some(guard) => {
                 self.changes = Some(watch.subscribe());
@@ -146,9 +191,8 @@ impl Tray {
             }
             None => return Ok(false),
         }
-        self.signals = Some(Box::pin(signals));
-        self.conn = Some(conn);
         self.warned = false;
+        self.hidden = false;
         Ok(true)
     }
 
@@ -209,9 +253,16 @@ impl Tray {
         let mut items = Vec::with_capacity(refs.len());
         let mut alive = Vec::with_capacity(refs.len());
         for (service, path) in &refs {
-            if let Some(item) = read_item(&conn, service, path, &mut self.cache).await {
-                alive.push((service.clone(), path.clone()));
-                items.push(item);
+            match read_item(&conn, service, path, &mut self.cache).await {
+                Some(item) => {
+                    alive.push((service.clone(), path.clone()));
+                    items.push(item);
+                }
+                // One unreadable poll must not unregister a live item for good.
+                None if service_has_owner(&conn, service).await => {
+                    alive.push((service.clone(), path.clone()));
+                }
+                None => {}
             }
         }
         // A dead bus with no items is invisible in the reads, so probe it.
@@ -238,31 +289,5 @@ impl Tray {
             tracing::warn!(%error, "cannot connect to the session bus for the tray");
             self.warned = true;
         }
-    }
-}
-
-/// Signals that mean an item's rendered state changed; every item interface
-/// uses the same names, so one rule covers all items.
-async fn item_signals(conn: &Connection) -> zbus::Result<zbus::MessageStream> {
-    let rule = zbus::MatchRule::builder()
-        .msg_type(zbus::message::Type::Signal)
-        .interface(ITEM_INTERFACE)?
-        .build();
-    zbus::MessageStream::for_match_rule(rule, conn, Some(64)).await
-}
-
-/// Probe the bus before deciding that the item list, not the connection, is
-/// empty.
-async fn bus_alive(conn: &Connection) -> bool {
-    match zbus::Proxy::new(
-        conn,
-        "org.freedesktop.DBus",
-        "/org/freedesktop/DBus",
-        "org.freedesktop.DBus",
-    )
-    .await
-    {
-        Ok(proxy) => proxy.call_method("GetId", &()).await.is_ok(),
-        Err(_) => false,
     }
 }

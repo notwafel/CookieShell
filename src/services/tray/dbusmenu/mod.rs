@@ -201,16 +201,28 @@ pub async fn layout(
 ) -> Result<Vec<MenuRow>, Error> {
     let properties: &[&str] = &["label", "enabled", "visible", "type", "children-display"];
     let reply = call(conn, service, path, "GetLayout", &(MENU, -1i32, properties)).await?;
-    let (_revision, (id, mut props, children)) = reply
+    let (_revision, (id, mut props, child_values)) = reply
         .body()
         .deserialize::<(u32, (i32, HashMap<String, OwnedValue>, Vec<OwnedValue>))>()?;
-    if !children.is_empty() {
+    let child_count = child_values.len();
+    if !child_values.is_empty() {
         props.insert(
             "children".to_owned(),
-            OwnedValue::try_from(Value::Array(children.into()))?,
+            OwnedValue::try_from(Value::Array(child_values.into()))?,
         );
     }
-    Ok(flatten(&[(id, props)]))
+    // The layout root is a container, not a row: flatten its children so real
+    // top-level rows start at depth 0.
+    let has_label = props
+        .get("label")
+        .and_then(|value| String::try_from(value.clone()).ok())
+        .is_some_and(|label| !label.is_empty());
+    let nodes = if child_count > 0 && !has_label {
+        children(&props)
+    } else {
+        vec![(id, props)]
+    };
+    Ok(flatten(&nodes))
 }
 
 /// Send a click for one row.
