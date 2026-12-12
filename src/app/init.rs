@@ -12,7 +12,7 @@ use crate::model::panel::PanelState;
 use crate::services::ServiceState;
 use crate::services::hostinfo;
 use crate::surfaces::menu::MenuState;
-use crate::theme::Theme;
+use crate::theme::{Theme, resolve_dynamic};
 use crate::util::time::bar_clock;
 
 use super::App;
@@ -20,7 +20,7 @@ use super::surfaces::Registry;
 
 impl App {
     pub fn new(cfg: Config) -> Self {
-        let theme = Theme::from_config(&cfg);
+        let theme = Theme::from_config_with(&cfg, resolve_dynamic(&cfg));
         let desktop_set = DesktopSet::from_config(&cfg.desktops).with_output(&cfg.bar.output);
         let desktop_state = desktop_set.views(&StateSnapshot::default(), None);
         let (clock_date, clock_time) = bar_clock(&Local::now());

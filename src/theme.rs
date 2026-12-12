@@ -1,60 +1,23 @@
 //! Theme derived from config: parsed colors plus text and layout metrics.
 
+use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use iced::Color;
 
 use crate::config::{Bar, Config};
 
+mod color;
+pub mod dynamic;
 pub mod palette;
+
+pub use color::parse_color;
 
 /// Warn about an unknown palette once, not on every theme rebuild.
 static UNKNOWN_PALETTE_WARNED: AtomicBool = AtomicBool::new(false);
 
-/// Parse `#rgb`, `#rrggbb` or `#rrggbbaa`; anything else is `None`.
-pub fn parse_color(value: &str) -> Option<Color> {
-    let bytes = value.strip_prefix('#')?.as_bytes();
-    let (r, g, b, a) = match bytes.len() {
-        3 => (
-            nibble(*bytes.first()?)? * 17,
-            nibble(*bytes.get(1)?)? * 17,
-            nibble(*bytes.get(2)?)? * 17,
-            255,
-        ),
-        6 => (
-            byte_at(bytes, 0)?,
-            byte_at(bytes, 2)?,
-            byte_at(bytes, 4)?,
-            255,
-        ),
-        8 => (
-            byte_at(bytes, 0)?,
-            byte_at(bytes, 2)?,
-            byte_at(bytes, 4)?,
-            byte_at(bytes, 6)?,
-        ),
-        _ => return None,
-    };
-    Some(Color {
-        r: f32::from(r) / 255.0,
-        g: f32::from(g) / 255.0,
-        b: f32::from(b) / 255.0,
-        a: f32::from(a) / 255.0,
-    })
-}
-
-fn nibble(byte: u8) -> Option<u8> {
-    match byte {
-        b'0'..=b'9' => Some(byte - b'0'),
-        b'a'..=b'f' => Some(byte - b'a' + 10),
-        b'A'..=b'F' => Some(byte - b'A' + 10),
-        _ => None,
-    }
-}
-
-fn byte_at(bytes: &[u8], index: usize) -> Option<u8> {
-    Some(nibble(*bytes.get(index)?)? * 16 + nibble(*bytes.get(index + 1)?)?)
-}
+/// Warn about an unreadable dynamic wallpaper once, not on every rebuild.
+static DYNAMIC_WARNED: AtomicBool = AtomicBool::new(false);
 
 /// Destructive actions (Reboot, Shutdown, tray Quit); not configurable yet.
 const DANGER: &str = "#ff6b6b";
@@ -148,6 +111,13 @@ impl Theme {
     /// one warning each. A named palette wins over the `[bar]` colors; `gray`,
     /// `dynamic` and unknown names keep them.
     pub fn from_config(config: &Config) -> Self {
+        Self::from_config_with(config, None)
+    }
+
+    /// Build a theme, using `dynamic` for the colors when the config asks for
+    /// it. [`resolve_dynamic`] produces the palette; `None` keeps `[bar]`.
+    pub fn from_config_with(config: &Config, dynamic: Option<Palette>) -> Self {
+        let dynamic = dynamic.filter(|_| is_dynamic(config));
         let defaults = Bar::default();
         // A non-finite TOML value would poison every metric derived from it.
         let font_size = if config.bar.font_size.is_finite() {
@@ -157,28 +127,34 @@ impl Theme {
         };
         let named = named_palette(config);
         let bar_color = |value: &str, fallback: &str| color("bar", value, fallback);
-        let palette = Palette {
-            bg: match named {
-                Some(palette) => color("palette", palette.background, &defaults.background),
-                None => bar_color(&config.bar.background, &defaults.background),
+        let palette = match dynamic {
+            Some(dynamic) => Palette {
+                danger: parse_color(DANGER).unwrap_or(Color::BLACK),
+                ..dynamic
             },
-            fg: match named {
-                Some(palette) => color("palette", palette.foreground, &defaults.foreground),
-                None => bar_color(&config.bar.foreground, &defaults.foreground),
+            None => Palette {
+                bg: match named {
+                    Some(palette) => color("palette", palette.background, &defaults.background),
+                    None => bar_color(&config.bar.background, &defaults.background),
+                },
+                fg: match named {
+                    Some(palette) => color("palette", palette.foreground, &defaults.foreground),
+                    None => bar_color(&config.bar.foreground, &defaults.foreground),
+                },
+                muted: match named {
+                    Some(palette) => color("palette", palette.muted, &defaults.muted),
+                    None => bar_color(&config.bar.muted, &defaults.muted),
+                },
+                accent: match named {
+                    Some(palette) => color("palette", palette.accent, &defaults.accent),
+                    None => bar_color(&config.bar.accent, &defaults.accent),
+                },
+                border: match named {
+                    Some(palette) => color("palette", palette.border, &defaults.border),
+                    None => bar_color(&config.bar.border, &defaults.border),
+                },
+                danger: parse_color(DANGER).unwrap_or(Color::BLACK),
             },
-            muted: match named {
-                Some(palette) => color("palette", palette.muted, &defaults.muted),
-                None => bar_color(&config.bar.muted, &defaults.muted),
-            },
-            accent: match named {
-                Some(palette) => color("palette", palette.accent, &defaults.accent),
-                None => bar_color(&config.bar.accent, &defaults.accent),
-            },
-            border: match named {
-                Some(palette) => color("palette", palette.border, &defaults.border),
-                None => bar_color(&config.bar.border, &defaults.border),
-            },
-            danger: parse_color(DANGER).unwrap_or(Color::BLACK),
         };
         let appearance = &config.appearance;
         let windows = &appearance.windows;
@@ -248,6 +224,37 @@ fn named_palette(config: &Config) -> Option<palette::Named> {
         tracing::warn!(palette = name, "unknown palette; keeping [bar] colors");
     }
     found
+}
+
+/// Resolve the `dynamic` palette from the configured wallpaper.
+///
+/// Only `palette = "dynamic"` samples anything; an empty or unreadable path
+/// yields `None` and one warning.
+pub fn resolve_dynamic(config: &Config) -> Option<Palette> {
+    if !is_dynamic(config) {
+        return None;
+    }
+    let wallpaper = config.appearance.colors.wallpaper.trim();
+    let resolved = (!wallpaper.is_empty())
+        .then(|| dynamic::from_path(Path::new(wallpaper)))
+        .flatten();
+    if resolved.is_none() && !DYNAMIC_WARNED.swap(true, Ordering::Relaxed) {
+        tracing::warn!(
+            wallpaper,
+            "dynamic palette needs a readable wallpaper; keeping the default colors"
+        );
+    }
+    resolved
+}
+
+/// Whether the config asks for the wallpaper-derived palette.
+fn is_dynamic(config: &Config) -> bool {
+    config
+        .appearance
+        .colors
+        .palette
+        .trim()
+        .eq_ignore_ascii_case("dynamic")
 }
 
 /// Clamp a finite value into `min..=max`; a non-finite value becomes `fallback`.

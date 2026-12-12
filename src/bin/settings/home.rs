@@ -2,7 +2,7 @@
 
 use chrono::Timelike;
 use iced::widget::{column, container, row, text};
-use iced::{Element, Length};
+use iced::{Color, Element, Length};
 
 use cookieshell::ipc::server;
 use cookieshell::theme::{Theme, palette, parse_color};
@@ -58,21 +58,22 @@ fn palette_card<'a>(state: &'a Settings) -> Element<'a, Message> {
         name
     })
     .unwrap_or(palette::GRAY);
+    let dynamic = name.eq_ignore_ascii_case("dynamic");
     let swatches = row![
         design::swatch(
-            parse_color(named.background).unwrap_or(theme.palette.bg),
+            swatch_color(dynamic, named.background, theme.palette.bg),
             theme
         ),
         design::swatch(
-            parse_color(named.muted).unwrap_or(theme.palette.muted),
+            swatch_color(dynamic, named.muted, theme.palette.muted),
             theme
         ),
         design::swatch(
-            parse_color(named.accent).unwrap_or(theme.palette.accent),
+            swatch_color(dynamic, named.accent, theme.palette.accent),
             theme
         ),
         design::swatch(
-            parse_color(named.foreground).unwrap_or(theme.palette.fg),
+            swatch_color(dynamic, named.foreground, theme.palette.fg),
             theme
         ),
     ]
@@ -153,8 +154,17 @@ fn shortcut<'a>(keys: &'a str, action: &'a str, theme: &Theme) -> Element<'a, Me
     .into()
 }
 
+/// Swatch color: the live theme color for `dynamic`, else the named palette's.
+fn swatch_color(dynamic: bool, value: &str, live: Color) -> Color {
+    if dynamic {
+        live
+    } else {
+        parse_color(value).unwrap_or(live)
+    }
+}
+
 /// Palette name as shown on the card; the empty name means gray.
-fn palette_label(name: &str) -> String {
+pub(crate) fn palette_label(name: &str) -> String {
     let name = if name.is_empty() { "gray" } else { name };
     name.split(' ')
         .map(|word| {

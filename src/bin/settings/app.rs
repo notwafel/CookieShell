@@ -6,15 +6,15 @@ use std::time::Instant;
 use iced::widget::{column, container, row, stack};
 use iced::window::Id;
 use iced::{Element, Length, Subscription, Task};
-use iced_exwlshell::redraw::Scope;
 
 use cookieshell::config::{self, Config};
 use cookieshell::services::hostinfo::{self, HostInfo};
-use cookieshell::theme::Theme;
+use cookieshell::theme::{Theme, resolve_dynamic};
 
 use crate::design;
 use crate::home;
 use crate::message::Message;
+use crate::pages::appearance::AppearanceTab;
 use crate::pages::{self, Page};
 use crate::profile::{self, ProfileState};
 use crate::rail;
@@ -25,6 +25,7 @@ pub struct Settings {
     pub config: Config,
     pub theme: Theme,
     pub page: Page,
+    pub appearance_tab: AppearanceTab,
     pub profile: Option<ProfileState>,
     /// Id of the app window, for `Escape`.
     pub window: Option<Id>,
@@ -39,7 +40,7 @@ pub struct Settings {
 
 impl Settings {
     pub fn new(config: Config) -> Self {
-        let theme = Theme::from_config(&config);
+        let theme = Theme::from_config_with(&config, resolve_dynamic(&config));
         let user = std::env::var("USER")
             .ok()
             .filter(|user| !user.is_empty())
@@ -50,6 +51,7 @@ impl Settings {
             config,
             theme,
             page: Page::default(),
+            appearance_tab: AppearanceTab::default(),
             profile: None,
             window: None,
             save: SaveState::default(),
@@ -121,6 +123,16 @@ impl Settings {
                 }
             }
             Message::SaveTick => self.save_tick(),
+            Message::AppearanceTab(tab) => {
+                self.appearance_tab = tab;
+                Task::none()
+            }
+            Message::PaletteSelected(name) => self.select_palette(name),
+            Message::WallpaperChanged(path) => {
+                self.config.appearance.colors.wallpaper = path;
+                self.mark_dirty();
+                Task::none()
+            }
             _ => Task::none(),
         }
     }
@@ -128,6 +140,7 @@ impl Settings {
     pub fn view(&self, _id: Id) -> Element<'_, Message> {
         let body: Element<'_, Message> = match self.page {
             Page::Home => home::view(self),
+            Page::Appearance => pages::appearance::view(self),
             page => pages::placeholder(page, &self.theme),
         };
         let layout = row![
@@ -163,7 +176,7 @@ impl Settings {
         }
     }
 
-    fn subscription(&self) -> Subscription<Message> {
+    pub(crate) fn subscription(&self) -> Subscription<Message> {
         Subscription::batch([
             iced::event::listen().filter_map(|event| match event {
                 iced::Event::Keyboard(iced::keyboard::Event::KeyPressed {
@@ -222,13 +235,20 @@ impl Settings {
     }
 
     /// Mark the config edited: restart the debounce and rebuild the theme.
-    ///
-    /// S2 edit handlers call this; S1 has no editable field yet.
-    #[allow(dead_code)]
     pub(crate) fn mark_dirty(&mut self) {
         self.save.dirty = true;
         self.save.last_edit = Instant::now();
-        self.theme = Theme::from_config(&self.config);
+        self.theme = Theme::from_config_with(&self.config, resolve_dynamic(&self.config));
+    }
+
+    /// Choose a palette by name; `dynamic` samples the wallpaper.
+    fn select_palette(&mut self, name: String) -> Task<Message> {
+        if self.config.appearance.colors.palette == name {
+            return Task::none();
+        }
+        self.config.appearance.colors.palette = name;
+        self.mark_dirty();
+        Task::none()
     }
 
     fn apply_picture(&mut self, source: &Path) -> Task<Message> {
@@ -272,29 +292,6 @@ impl Settings {
     }
 }
 
-pub fn run(config: Config) -> iced_exwlshell::Result {
-    let boot = config;
-    iced_exwlshell::daemon(
-        move || {
-            let mut settings = Settings::new(boot.clone());
-            let (id, task) = crate::message::open_window();
-            settings.window = Some(id);
-            (settings, task)
-        },
-        crate::message::APP_ID,
-        Settings::update,
-        Settings::view,
-    )
-    .style(
-        |state: &Settings, _theme: &iced::Theme| iced::theme::Style {
-            background_color: iced::Color::TRANSPARENT,
-            text_color: state.theme.palette.fg,
-        },
-    )
-    .subscription(Settings::subscription)
-    .redraw_scope(|message| match message {
-        Message::SaveTick | Message::Noop => Scope::None,
-        _ => Scope::All,
-    })
-    .run()
-}
+#[cfg(test)]
+#[path = "app/tests.rs"]
+mod tests;

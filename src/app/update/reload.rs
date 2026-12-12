@@ -10,7 +10,7 @@ use crate::config::Config;
 use crate::model::desktops::DesktopSet;
 use crate::services::ServiceState;
 use crate::surfaces::menu::MenuKind;
-use crate::theme::Theme;
+use crate::theme::{Theme, resolve_dynamic};
 
 /// Apply a freshly loaded config.
 ///
@@ -32,7 +32,7 @@ pub fn config_reloaded(app: &mut App, cfg: Config) -> Task<Message> {
         || app.cfg.modules.weather.longitude != cfg.modules.weather.longitude
         || app.cfg.modules.weather.units != cfg.modules.weather.units
         || app.cfg.island.show_weather != cfg.island.show_weather;
-    app.theme = Theme::from_config(&cfg);
+    app.theme = Theme::from_config_with(&cfg, resolve_dynamic(&cfg));
     // A changed request restarts the weather stream; drop the old reading so
     // the label does not mix units or coordinates while the new fetch runs.
     // An unrelated reload keeps the reading and the stream alive.

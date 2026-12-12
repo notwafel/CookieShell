@@ -7,6 +7,7 @@ use iced_exwlshell::reexport::{BlurOption, PixelSize};
 use iced_exwlshell::to_exwlshell_message;
 
 use crate::pages::Page;
+use crate::pages::appearance::AppearanceTab;
 
 /// Window size in logical pixels.
 pub const WINDOW_SIZE: (u32, u32) = (1180, 760);
@@ -28,6 +29,12 @@ pub enum Message {
     PictureInputChanged(String),
     ApplyPictureInput,
     SaveTick,
+    /// Switch the Appearance tab.
+    AppearanceTab(AppearanceTab),
+    /// Choose a palette by name; `dynamic` samples the wallpaper.
+    PaletteSelected(String),
+    /// Edit the wallpaper path used by the `dynamic` palette.
+    WallpaperChanged(String),
 }
 
 /// Open the app window; the caller stores the id for `Escape`.

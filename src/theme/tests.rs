@@ -82,6 +82,47 @@ fn dynamic_without_a_resolvable_wallpaper_falls_back_to_gray() {
 }
 
 #[test]
+fn resolve_dynamic_only_runs_for_the_dynamic_palette() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("wallpaper.png");
+    let image = ::image::RgbaImage::from_pixel(4, 4, ::image::Rgba([51, 102, 255, 255]));
+    image.save(&path).unwrap();
+
+    let mut config = Config::default();
+    config.appearance.colors.wallpaper = path.display().to_string();
+    config.appearance.colors.palette = "navy".to_owned();
+    assert!(
+        resolve_dynamic(&config).is_none(),
+        "a fixed palette never reads the wallpaper"
+    );
+
+    config.appearance.colors.palette = "dynamic".to_owned();
+    let palette = resolve_dynamic(&config).expect("the wallpaper decodes");
+    assert!(
+        palette.accent.b > palette.accent.r,
+        "blue wallpaper, blue accent"
+    );
+}
+
+#[test]
+fn from_config_with_uses_the_resolved_dynamic_palette() {
+    let mut config = Config::default();
+    config.bar.accent = "#ff0000".to_owned();
+    config.appearance.colors.palette = "dynamic".to_owned();
+    let dynamic = Palette {
+        bg: palette_color("#101010"),
+        fg: palette_color("#eeeeee"),
+        muted: palette_color("#999999"),
+        accent: palette_color("#3366ff"),
+        border: palette_color("#ffffff1a"),
+        danger: palette_color("#ff6b6b"),
+    };
+    let theme = Theme::from_config_with(&config, Some(dynamic.clone()));
+    assert_eq!(theme.palette.accent, dynamic.accent);
+    assert_eq!(theme.palette.bg, dynamic.bg);
+}
+
+#[test]
 fn an_unknown_palette_keeps_the_bar_colors() {
     let mut config = Config::default();
     config.bar.accent = "#ff0000".to_owned();

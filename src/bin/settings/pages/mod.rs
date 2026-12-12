@@ -6,6 +6,9 @@ use cookieshell::theme::Theme;
 
 use crate::design;
 
+pub mod appearance;
+pub mod themes;
+
 /// Pages reachable from the rail; Home is the default.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Page {
