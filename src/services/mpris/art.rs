@@ -1,7 +1,6 @@
 //! Artwork decode, download and disk cache.
 
 use std::path::PathBuf;
-use std::sync::OnceLock;
 
 use super::{ART_LIMIT, ART_TIMEOUT, art_cache_key};
 
@@ -65,7 +64,7 @@ pub(super) async fn load_art(url: &str) -> Option<Vec<u8>> {
 }
 
 async fn fetch_art(url: &str) -> Option<Vec<u8>> {
-    let client = art_client()?;
+    let client = crate::util::http::client(ART_TIMEOUT)?;
     let mut response = client.get(url).send().await.ok()?.error_for_status().ok()?;
     if response.content_length().is_some_and(|len| len > ART_LIMIT) {
         return None;
@@ -80,26 +79,6 @@ async fn fetch_art(url: &str) -> Option<Vec<u8>> {
     (!bytes.is_empty()).then_some(bytes)
 }
 
-fn art_client() -> Option<&'static reqwest::Client> {
-    static CLIENT: OnceLock<Option<reqwest::Client>> = OnceLock::new();
-    CLIENT
-        .get_or_init(
-            || match reqwest::Client::builder().timeout(ART_TIMEOUT).build() {
-                Ok(client) => Some(client),
-                Err(error) => {
-                    tracing::warn!(%error, "cannot build the artwork client");
-                    None
-                }
-            },
-        )
-        .as_ref()
-}
-
 fn art_cache_path(url: &str) -> Option<PathBuf> {
-    let home = std::env::var_os("HOME")?;
-    Some(
-        PathBuf::from(home)
-            .join(".cache/cookieshell/art")
-            .join(art_cache_key(url)),
-    )
+    Some(crate::util::cache::dir("art")?.join(art_cache_key(url)))
 }

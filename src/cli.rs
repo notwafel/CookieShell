@@ -15,7 +15,10 @@ const REPLY_TIMEOUT: Duration = Duration::from_secs(1);
 pub enum Command {
     Run,
     Msg(MsgCmd),
-    Doctor,
+    /// `doctor`, optionally with the `--perf` sample.
+    Doctor {
+        perf: bool,
+    },
 }
 
 /// Control message for the running shell.
@@ -46,9 +49,23 @@ pub fn parse(args: &[String]) -> Result<Command, CliError> {
     let mut args = args.iter().map(String::as_str);
     match args.next() {
         None => Ok(Command::Run),
-        Some("doctor") => Ok(Command::Doctor),
+        Some("doctor") => parse_doctor(&mut args),
         Some("msg") => parse_msg(&mut args),
         Some(other) => Err(CliError::Usage(format!("unknown command: {other}"))),
+    }
+}
+
+/// `doctor` with no argument keeps the plain checklist.
+fn parse_doctor<'a>(args: &mut impl Iterator<Item = &'a str>) -> Result<Command, CliError> {
+    match args.next() {
+        None => Ok(Command::Doctor { perf: false }),
+        Some("--perf") => match args.next() {
+            None => Ok(Command::Doctor { perf: true }),
+            Some(other) => Err(CliError::Usage(format!(
+                "doctor: unexpected argument: {other}"
+            ))),
+        },
+        Some(other) => Err(CliError::Usage(format!("doctor: unknown flag: {other}"))),
     }
 }
 
@@ -151,7 +168,20 @@ mod tests {
 
     #[test]
     fn parses_doctor() {
-        assert_eq!(parse(&["doctor".into()]).unwrap(), Command::Doctor);
+        assert_eq!(
+            parse(&["doctor".into()]).unwrap(),
+            Command::Doctor { perf: false }
+        );
+    }
+
+    #[test]
+    fn parses_doctor_perf() {
+        assert_eq!(
+            parse(&["doctor".into(), "--perf".into()]).unwrap(),
+            Command::Doctor { perf: true }
+        );
+        assert!(parse(&["doctor".into(), "--perf".into(), "x".into()]).is_err());
+        assert!(parse(&["doctor".into(), "--wat".into()]).is_err());
     }
 
     #[test]

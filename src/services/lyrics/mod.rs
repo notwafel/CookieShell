@@ -1,7 +1,7 @@
 //! LRCLIB lookup, LRC disk cache and the out-of-band fetch stream.
 
-use std::path::PathBuf;
-use std::sync::OnceLock;
+mod cache;
+
 use std::time::Duration;
 
 use futures::stream::{self, Stream};
@@ -10,6 +10,9 @@ use serde::Deserialize;
 
 use crate::app::Message;
 use crate::util::lrc::{LrcLine, parse_lrc};
+
+pub use cache::cache_path;
+use cache::{read_cache, write_cache};
 
 /// A fetch slower than this is treated as a failure.
 pub const TIMEOUT: Duration = Duration::from_secs(10);
@@ -83,15 +86,6 @@ pub fn cache_key(title: &str, artist: &str) -> String {
     key
 }
 
-/// `~/.cache/cookieshell/lyrics/<key>.lrc`.
-pub fn cache_path(title: &str, artist: &str) -> PathBuf {
-    let home = std::env::var_os("HOME")
-        .map(PathBuf::from)
-        .unwrap_or_default();
-    home.join(".cache/cookieshell/lyrics")
-        .join(format!("{}.lrc", cache_key(title, artist)))
-}
-
 /// Whether a search result's duration is within the tolerance of the track.
 pub fn within_tolerance(duration_secs: f64, length_ms: u64) -> bool {
     let target = length_ms as f64 / 1000.0;
@@ -133,7 +127,7 @@ pub async fn fetch(
         }
     }
 
-    let client = client().ok_or(Error::Http)?;
+    let client = crate::util::http::client(TIMEOUT).ok_or(Error::Http)?;
     let lrc = get_synced(client, title, artist, album, length_ms).await?;
     let lines = parse_lrc(&lrc);
     if lines.is_empty() {
@@ -247,64 +241,6 @@ async fn read_body(response: reqwest::Response) -> Result<String, Error> {
         body.extend_from_slice(&chunk);
     }
     Ok(String::from_utf8_lossy(&body).into_owned())
-}
-
-async fn read_cache(path: &std::path::Path) -> Option<String> {
-    if !path.is_absolute() {
-        return None;
-    }
-    let bytes = tokio::fs::read(path).await.ok()?;
-    (bytes.len() as u64 <= LIMIT).then(|| String::from_utf8_lossy(&bytes).into_owned())
-}
-
-async fn write_cache(path: &std::path::Path, lrc: &str) {
-    if !path.is_absolute() {
-        return;
-    }
-    if let Some(parent) = path.parent() {
-        let _ = tokio::fs::create_dir_all(parent).await;
-    }
-    // Write a sibling then rename, so a crash never leaves a truncated file
-    // that would parse fine and be served forever. The temp name carries a
-    // unique suffix so two fetches for one track cannot clobber each other.
-    let temp = path.with_extension(format!("{}.lrc.tmp", unique_suffix()));
-    if tokio::fs::write(&temp, lrc).await.is_err() {
-        let _ = tokio::fs::remove_file(&temp).await;
-        return;
-    }
-    if tokio::fs::rename(&temp, path).await.is_err() {
-        let _ = tokio::fs::remove_file(&temp).await;
-    }
-}
-
-/// Process id plus a counter: enough to keep concurrent writes apart.
-fn unique_suffix() -> String {
-    use std::sync::atomic::{AtomicU64, Ordering};
-    static COUNTER: AtomicU64 = AtomicU64::new(0);
-    format!(
-        "{}-{}",
-        std::process::id(),
-        COUNTER.fetch_add(1, Ordering::Relaxed)
-    )
-}
-
-fn client() -> Option<&'static reqwest::Client> {
-    static CLIENT: OnceLock<Option<reqwest::Client>> = OnceLock::new();
-    CLIENT
-        .get_or_init(|| {
-            match reqwest::Client::builder()
-                .timeout(TIMEOUT)
-                .user_agent(concat!("cookieshell/", env!("CARGO_PKG_VERSION")))
-                .build()
-            {
-                Ok(client) => Some(client),
-                Err(error) => {
-                    tracing::warn!(%error, "cannot build the lyrics client");
-                    None
-                }
-            }
-        })
-        .as_ref()
 }
 
 #[cfg(test)]

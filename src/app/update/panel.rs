@@ -105,7 +105,7 @@ fn close(app: &mut App) -> Task<Message> {
 }
 
 /// Aim the island spring at the width matching the panel state.
-fn sync_width(app: &mut App) {
+pub(crate) fn sync_width(app: &mut App) {
     let width = if app.panel.open {
         app.cfg.island.width_expanded
     } else {

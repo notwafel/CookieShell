@@ -8,6 +8,7 @@ mod lyrics;
 mod music;
 mod panel;
 mod power;
+mod reload;
 mod services;
 mod system;
 mod tray;
@@ -40,7 +41,7 @@ pub fn update(app: &mut App, message: Message) -> Task<Message> {
         Message::Escape => core::escape(app),
         Message::Driftwm(snapshot) => services::driftwm(app, snapshot),
         Message::DriftwmOffline => services::driftwm_offline(app),
-        Message::ConfigReloaded(cfg) => services::config_reloaded(app, *cfg),
+        Message::ConfigReloaded(cfg) => reload::config_reloaded(app, *cfg),
         Message::Ipc(request) => services::ipc(app, request),
         Message::DesktopPressed(index) => desktop::pressed(app, index),
         Message::IslandToggle => panel::island_toggle(app),

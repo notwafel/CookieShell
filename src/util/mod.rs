@@ -1,5 +1,7 @@
 //! Small pure helpers shared by the views.
 
+pub mod cache;
+pub mod http;
 pub mod logging;
 pub mod lrc;
 pub mod spawn;

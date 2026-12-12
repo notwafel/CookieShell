@@ -29,6 +29,7 @@ impl App {
         Subscription::batch([
             ipc::subscribe::subscription(),
             ipc::server::subscription(),
+            crate::config::watch::subscription(crate::config::path()),
             iced::time::every(Duration::from_secs(1)).map(|_| Message::Tick),
             animation(self.island.settled(), self.lyrics.settled()),
             weather,

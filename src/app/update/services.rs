@@ -1,15 +1,12 @@
-//! driftwm feed, config reload and own-IPC request handlers.
+//! driftwm feed and own-IPC request handlers.
 
-use std::path::Path;
 use std::time::Instant;
 
 use iced::Task;
 
 use crate::app::{App, Message, Role};
-use crate::config::Config;
 use crate::ipc::proto::StateSnapshot;
 use crate::ipc::server::Request;
-use crate::model::desktops::DesktopSet;
 use crate::model::feed::FeedState;
 use crate::services::ServiceState;
 use crate::services::battery::BatteryState;
@@ -17,7 +14,6 @@ use crate::services::bluetooth::BtState;
 use crate::services::network::WifiState;
 use crate::services::weather::Weather;
 use crate::tabs::Tab;
-use crate::theme::Theme;
 
 pub fn driftwm(app: &mut App, snapshot: StateSnapshot) -> Task<Message> {
     if app.feed.snapshot() == Some(&snapshot) {
@@ -77,35 +73,6 @@ pub fn battery(app: &mut App, state: ServiceState<BatteryState>) -> Task<Message
     Task::none()
 }
 
-pub fn config_reloaded(app: &mut App, cfg: Config) -> Task<Message> {
-    let snapshot = app.feed.snapshot().cloned().unwrap_or_default();
-    let weather_changed = app.cfg.modules.weather.latitude != cfg.modules.weather.latitude
-        || app.cfg.modules.weather.longitude != cfg.modules.weather.longitude
-        || app.cfg.modules.weather.units != cfg.modules.weather.units
-        || app.cfg.island.show_weather != cfg.island.show_weather;
-    app.theme = Theme::from_config(&cfg);
-    // A changed request restarts the weather stream; drop the old reading so
-    // the label does not mix units or coordinates while the new fetch runs.
-    // An unrelated reload keeps the reading and the stream alive.
-    if weather_changed {
-        app.weather = None;
-    }
-    app.desktop_set = DesktopSet::from_config(&cfg.desktops).with_output(&cfg.bar.output);
-    app.desktop_state = app.desktop_set.views(&snapshot, app.desktop_state.active);
-    app.last_camera_change = Some(Instant::now());
-    app.last_camera = None;
-    app.snap_sent = false;
-    app.cfg = cfg;
-    // The offset is hot-reloadable: move the active line without a refetch.
-    let offset = app.cfg.modules.music.lyrics_offset_ms;
-    let position = match &app.music {
-        ServiceState::Ready(player) => player.position_ms,
-        ServiceState::Unavailable(_) => 0,
-    };
-    app.lyrics.advance(position, offset);
-    Task::none()
-}
-
 /// Handle one control request from `cookieshell msg`.
 pub fn ipc(app: &mut App, request: Request) -> Task<Message> {
     match request {
@@ -133,7 +100,7 @@ pub fn ipc(app: &mut App, request: Request) -> Task<Message> {
             }
         },
         Request::ToggleIsland(None) => super::panel::island_toggle(app),
-        Request::Reload => match reload_config(&crate::config::path()) {
+        Request::Reload => match super::reload::load_config(&crate::config::path()) {
             Some(cfg) => Task::done(Message::ConfigReloaded(Box::new(cfg))),
             None => Task::none(),
         },
@@ -141,26 +108,11 @@ pub fn ipc(app: &mut App, request: Request) -> Task<Message> {
     }
 }
 
-/// Load a config for `msg reload`; `None` keeps the running config.
-fn reload_config(path: &Path) -> Option<Config> {
-    match crate::config::load(path) {
-        Ok((cfg, warnings)) => {
-            for warning in warnings {
-                tracing::warn!("{warning}");
-            }
-            Some(cfg)
-        }
-        Err(error) => {
-            tracing::warn!("{error}");
-            None
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::app::Message;
+    use crate::config::Config;
 
     #[test]
     fn ipc_toggle_island_opens_named_tab() {
@@ -193,56 +145,5 @@ mod tests {
         let mut app = App::new(Config::default());
         let _ = app.update(Message::Ipc(Request::ToggleIsland(Some("wat".into()))));
         assert!(!app.panel.open);
-    }
-
-    #[test]
-    fn reload_config_accepts_a_good_file() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("config.toml");
-        std::fs::write(&path, "[bar]\nheight = 44\n").unwrap();
-        let cfg = reload_config(&path).unwrap();
-        assert_eq!(cfg.bar.height, 44);
-    }
-
-    #[test]
-    fn reload_config_keeps_running_config_on_bad_file() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("config.toml");
-        std::fs::write(&path, "[bar\n").unwrap();
-        assert!(reload_config(&path).is_none());
-    }
-
-    #[test]
-    fn reload_config_keeps_running_config_on_missing_file() {
-        let dir = tempfile::tempdir().unwrap();
-        assert!(reload_config(&dir.path().join("absent.toml")).is_none());
-    }
-
-    fn weather() -> Weather {
-        Weather {
-            temp_c: 5.0,
-            code: 0,
-            label: "Clear".to_owned(),
-        }
-    }
-
-    #[test]
-    fn unrelated_reload_keeps_weather() {
-        let mut app = App::new(Config::default());
-        app.weather = Some(weather());
-        let mut cfg = app.cfg.clone();
-        cfg.bar.foreground = "#ffffff".to_owned();
-        let _ = app.update(Message::ConfigReloaded(Box::new(cfg)));
-        assert_eq!(app.weather, Some(weather()));
-    }
-
-    #[test]
-    fn weather_config_change_clears_weather() {
-        let mut app = App::new(Config::default());
-        app.weather = Some(weather());
-        let mut cfg = app.cfg.clone();
-        cfg.modules.weather.units = "imperial".to_owned();
-        let _ = app.update(Message::ConfigReloaded(Box::new(cfg)));
-        assert!(app.weather.is_none());
     }
 }

@@ -26,7 +26,7 @@ fn main() -> ExitCode {
             }
         }
         Ok(Command::Msg(cmd)) => send(cookieshell::cli::request(cmd)),
-        Ok(Command::Doctor) => cookieshell::doctor::run(),
+        Ok(Command::Doctor { perf }) => cookieshell::doctor::run(perf),
         Err(e) => {
             eprintln!("{e}");
             ExitCode::from(2)

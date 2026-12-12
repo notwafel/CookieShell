@@ -1,6 +1,5 @@
 //! Open-Meteo current weather: parse, label and a 15 min refresh stream.
 
-use std::sync::OnceLock;
 use std::time::Duration;
 
 use futures::stream::{self, Stream};
@@ -55,33 +54,14 @@ pub fn parse_open_meteo(json: &str) -> Option<Weather> {
 /// Fetch immediately, then every [`REFRESH`]; failures emit `Weather(None)`.
 pub fn subscription(latitude: f64, longitude: f64, units: &str) -> Subscription<Message> {
     // Build the shared client up front; `run_with` only accepts a `fn`
-    // pointer, so the stream reuses this one through `client()`.
-    let _ = client();
+    // pointer, so the stream reuses this one through `util::http`.
+    let _ = crate::util::http::client(TIMEOUT);
     let request = Request {
         latitude: format!("{latitude}"),
         longitude: format!("{longitude}"),
         units: units.to_owned(),
     };
     Subscription::run_with(request, stream)
-}
-
-/// One HTTP client for the process, reused by every fetch.
-///
-/// A client that cannot be built yields `None`; the stream then emits
-/// `Weather(None)` on its normal cadence instead of panicking.
-fn client() -> Option<&'static reqwest::Client> {
-    static CLIENT: OnceLock<Option<reqwest::Client>> = OnceLock::new();
-    CLIENT
-        .get_or_init(
-            || match reqwest::Client::builder().timeout(TIMEOUT).build() {
-                Ok(client) => Some(client),
-                Err(error) => {
-                    tracing::warn!(%error, "cannot build the weather client");
-                    None
-                }
-            },
-        )
-        .as_ref()
 }
 
 /// Fetch parameters; also the subscription identity so config changes refetch.
@@ -112,7 +92,7 @@ fn stream(request: &Request) -> impl Stream<Item = Message> + use<> {
         if !first {
             tokio::time::sleep(REFRESH).await;
         }
-        let weather = match client() {
+        let weather = match crate::util::http::client(TIMEOUT) {
             Some(client) => fetch(client, &url).await,
             None => None,
         };

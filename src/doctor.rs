@@ -8,6 +8,8 @@ use std::time::Duration;
 
 use crate::config::ConfigError;
 
+mod perf;
+
 /// A probe must answer within this window.
 const PROBE_TIMEOUT: Duration = Duration::from_secs(1);
 
@@ -35,7 +37,9 @@ struct Check {
 }
 
 /// Print the checklist; exit 1 when any check fails.
-pub fn run() -> ExitCode {
+///
+/// `perf` adds the RSS and CPU lines and never changes the exit code.
+pub fn run(perf: bool) -> ExitCode {
     let checks = checks();
     for check in &checks {
         println!(
@@ -44,6 +48,9 @@ pub fn run() -> ExitCode {
             check.name,
             check.detail
         );
+    }
+    if perf {
+        self::perf::run();
     }
     if checks.iter().any(|check| check.status == Status::Fail) {
         ExitCode::FAILURE
