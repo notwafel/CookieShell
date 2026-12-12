@@ -9,6 +9,7 @@ mod overlays;
 mod profile;
 mod shapes;
 mod window;
+mod windows;
 
 use std::path::{Path, PathBuf};
 use std::time::Instant;

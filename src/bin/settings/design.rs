@@ -20,10 +20,22 @@ pub fn alpha(color: Color, a: f32) -> Color {
 }
 
 /// Full-window card drawn over the transparent window surface.
-pub fn window_card<'a, M: 'a>(content: impl Into<Element<'a, M>>, theme: &Theme) -> Element<'a, M> {
+pub fn window_card<'a, M: 'a>(
+    content: impl Into<Element<'a, M>>,
+    theme: &'a Theme,
+) -> Element<'a, M> {
     let background = theme.palette.bg;
     let border = theme.palette.border;
-    let radius = theme.card_radius(28.0);
+    let style = &theme.window_style;
+    let radius = style.corner_radius;
+    let alpha = if style.shadows {
+        style.shadow_alpha()
+    } else {
+        0.0
+    };
+    // Keep offset plus blur inside the window margin, so the shadow is not clipped.
+    let offset = (style.shadow_thickness * 0.5).min(WINDOW_MARGIN / 2.0);
+    let blur = (style.shadow_thickness - offset).clamp(0.0, WINDOW_MARGIN - offset);
     container(content)
         .width(Length::Fill)
         .height(Length::Fill)
@@ -31,17 +43,16 @@ pub fn window_card<'a, M: 'a>(content: impl Into<Element<'a, M>>, theme: &Theme)
             background: Some(Background::Color(background)),
             border: Border {
                 color: border,
-                width: 1.0,
+                width: style.border,
                 radius: radius.into(),
             },
             shadow: Shadow {
                 color: Color {
-                    a: 0.35,
+                    a: alpha,
                     ..Color::BLACK
                 },
-                offset: Vector::new(0.0, 12.0),
-                // Kept within the window margin so the shadow is not clipped.
-                blur_radius: WINDOW_MARGIN,
+                offset: Vector::new(0.0, offset),
+                blur_radius: blur,
             },
             ..container::Style::default()
         })

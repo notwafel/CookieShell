@@ -123,6 +123,29 @@ fn cursors_section_round_trips() {
 }
 
 #[test]
+fn windows_section_round_trips() {
+    let mut config = Config::default();
+    let windows = &mut config.appearance.windows;
+    windows.border = 2;
+    windows.corner_radius = 20;
+    windows.shadows = false;
+    windows.shadow_thickness = 24;
+    windows.shadow_intensity = 80;
+    windows.shell_shadows = true;
+    windows.shell_bar = true;
+    windows.shell_panels = false;
+    windows.shell_widgets = true;
+    windows.shell_notifications = false;
+    windows.shell_thickness = 10;
+    windows.shell_intensity = 30;
+
+    let text = toml::to_string_pretty(&config).unwrap();
+    assert!(text.contains("[appearance.windows]"));
+    let parsed: Config = toml::from_str(&text).unwrap();
+    assert_eq!(parsed.appearance.windows, config.appearance.windows);
+}
+
+#[test]
 fn normalized_clamps_out_of_range_values() {
     let mut config = Config::default();
     config.appearance.fonts.size_percent = 999;

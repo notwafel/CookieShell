@@ -68,6 +68,58 @@ impl Settings {
                 self.reset_cursors();
                 Task::none()
             }
+            Message::WindowBorder(value) => {
+                self.preview_window_border(value);
+                Task::none()
+            }
+            Message::WindowCornerRadius(value) => {
+                self.preview_window_corner_radius(value);
+                Task::none()
+            }
+            Message::WindowShadows(value) => {
+                self.set_window_shadows(value);
+                Task::none()
+            }
+            Message::WindowShadowThickness(value) => {
+                self.preview_window_shadow_thickness(value);
+                Task::none()
+            }
+            Message::WindowShadowIntensity(value) => {
+                self.preview_window_shadow_intensity(value);
+                Task::none()
+            }
+            Message::ShellShadows(value) => {
+                self.set_shell_shadows(value);
+                Task::none()
+            }
+            Message::ShellBar(value) => {
+                self.set_shell_bar(value);
+                Task::none()
+            }
+            Message::ShellPanels(value) => {
+                self.set_shell_panels(value);
+                Task::none()
+            }
+            Message::ShellWidgets(value) => {
+                self.set_shell_widgets(value);
+                Task::none()
+            }
+            Message::ShellNotifications(value) => {
+                self.set_shell_notifications(value);
+                Task::none()
+            }
+            Message::ShellThickness(value) => {
+                self.preview_shell_thickness(value);
+                Task::none()
+            }
+            Message::ShellIntensity(value) => {
+                self.preview_shell_intensity(value);
+                Task::none()
+            }
+            Message::ResetWindows => {
+                self.reset_windows();
+                Task::none()
+            }
             other => self.update_fonts(other),
         }
     }

@@ -8,7 +8,7 @@ use crate::config::{Bar, Config};
 
 use super::{
     DANGER, FontKind, Fonts, Metrics, Palette, TextStyle, WindowStyle, dynamic, font_for, palette,
-    parse_color, shape,
+    parse_color, shape, window_style,
 };
 
 /// Warn about an unknown palette once, not on every theme rebuild.
@@ -122,20 +122,7 @@ impl Theme {
             wavy_progress: appearance.components.wavy_progress,
             progress_thickness: appearance.components.progress_thickness.clamp(1, 12) as f32,
             icons_in_switches: appearance.components.icons_in_switches,
-            window_style: WindowStyle {
-                border: windows.border.min(8) as f32,
-                corner_radius: windows.corner_radius.min(32) as f32,
-                shadows: windows.shadows,
-                shadow_thickness: windows.shadow_thickness.min(32) as f32,
-                shadow_intensity: windows.shadow_intensity.clamp(0, 100) as f32,
-                shell_shadows: windows.shell_shadows,
-                shell_bar: windows.shell_bar,
-                shell_panels: windows.shell_panels,
-                shell_widgets: windows.shell_widgets,
-                shell_notifications: windows.shell_notifications,
-                shell_thickness: windows.shell_thickness.min(32) as f32,
-                shell_intensity: windows.shell_intensity.clamp(0, 100) as f32,
-            },
+            window_style: window_style::resolve(windows),
         }
     }
 

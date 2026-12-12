@@ -7,9 +7,11 @@ pub mod dynamic;
 mod font;
 pub mod palette;
 pub mod shape;
+mod window_style;
 pub use color::parse_color;
 pub use config::{Theme, resolve_dynamic};
 pub use font::{FontKind, font_for};
+pub use window_style::{ShellShadows, WindowStyle};
 
 /// Accent used when a wallpaper has no usable hue; also the gray default.
 pub const DEFAULT_ACCENT: &str = "#8ab4ff";
@@ -49,23 +51,6 @@ pub struct Fonts {
     pub numbers: String,
     pub monospace: String,
     pub icons: String,
-}
-
-/// Window styling from `[appearance.windows]`.
-#[derive(Debug, Clone, PartialEq)]
-pub struct WindowStyle {
-    pub border: f32,
-    pub corner_radius: f32,
-    pub shadows: bool,
-    pub shadow_thickness: f32,
-    pub shadow_intensity: f32,
-    pub shell_shadows: bool,
-    pub shell_bar: bool,
-    pub shell_panels: bool,
-    pub shell_widgets: bool,
-    pub shell_notifications: bool,
-    pub shell_thickness: f32,
-    pub shell_intensity: f32,
 }
 
 /// Layout values in logical pixels.

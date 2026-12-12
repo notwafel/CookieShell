@@ -62,10 +62,7 @@ pub fn view<'a>(state: &'a Settings) -> Element<'a, Message> {
         AppearanceTab::Shapes => crate::pages::shapes::view(state),
         AppearanceTab::Components => crate::pages::components::view(state),
         AppearanceTab::Cursors => crate::pages::cursors::view(state),
-        tab => container(design::page_title(tab.title(), theme))
-            .padding([24, 8])
-            .height(Length::Fill)
-            .into(),
+        AppearanceTab::Windows => crate::pages::windows::view(state),
     };
     container(column![tabs, body].spacing(18))
         .width(Length::Fill)

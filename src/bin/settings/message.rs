@@ -73,6 +73,31 @@ pub enum Message {
     ResetCursors,
     /// Jump to the Shapes tab from the Components page.
     OpenShapes,
+    /// Window border thickness in px; saved as it changes.
+    WindowBorder(f32),
+    /// Window corner radius in px; saved as it changes.
+    WindowCornerRadius(f32),
+    /// Flip the window shadow switch.
+    WindowShadows(bool),
+    /// Window shadow thickness in px; saved as it changes.
+    WindowShadowThickness(f32),
+    /// Window shadow opacity in percent; saved as it changes.
+    WindowShadowIntensity(f32),
+    /// Flip the shell shadow master switch.
+    ShellShadows(bool),
+    /// Flip the shadow under the bar.
+    ShellBar(bool),
+    /// Flip the shadow under panels and pop-ups.
+    ShellPanels(bool),
+    /// Flip the shadow under desktop widgets.
+    ShellWidgets(bool),
+    /// Flip the shadow under notifications.
+    ShellNotifications(bool),
+    /// Shell shadow thickness in px; saved as it changes.
+    ShellThickness(f32),
+    /// Shell shadow opacity in percent; saved as it changes.
+    ShellIntensity(f32),
+    ResetWindows,
 }
 
 /// Open the app window; the caller stores the id for `Escape`.

@@ -12,6 +12,7 @@ pub mod cursors;
 pub mod fonts;
 pub mod shapes;
 pub mod themes;
+pub mod windows;
 
 /// Pages reachable from the rail; Home is the default.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
