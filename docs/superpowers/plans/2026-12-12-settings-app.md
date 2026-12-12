@@ -23,7 +23,7 @@ skrótem `SUPER+S`, zapisująca ten sam `config.toml`, który czyta shell (hot r
 
 ## Decyzje
 
-- **Palety** to dane, nie kod UI: `src/theme/palette.rs` z 39 nazwami ze screenshotu.
+- **Palety** to dane, nie kod UI: `src/theme/palette.rs` z 40 nazwami ze screenshotu (+ szary default + `dynamic`).
   `[appearance.colors] palette = "navy"`; jawne kolory w `[bar]` mają pierwszeństwo.
   `palette = "dynamic"` liczy paletę z tapety (`[appearance.colors] wallpaper = "<path>"`).
 - **Dynamic** (jak DarkShadowShell `test/all-branches`): próbkujemy obraz, grupujemy piksele po
@@ -72,7 +72,7 @@ Bramka: test/clippy/fmt.
 
 ### S2 — Appearance > Themes (palety + Dynamic)
 Pliki: `src/bin/settings/pages/colors.rs`, `src/theme/dynamic.rs` (+ testy).
-Testy: 39 palet obecnych, kontrast akcentu, dynamiczny wybór na syntetycznym obrazie,
+Testy: 41 palet obecnych, kontrast akcentu, dynamiczny wybór na syntetycznym obrazie,
 brak pliku → default.
 
 ### S3 — Appearance > Fonts
