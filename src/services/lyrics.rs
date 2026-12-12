@@ -265,8 +265,9 @@ async fn write_cache(path: &std::path::Path, lrc: &str) {
         let _ = tokio::fs::create_dir_all(parent).await;
     }
     // Write a sibling then rename, so a crash never leaves a truncated file
-    // that would parse fine and be served forever.
-    let temp = path.with_extension("lrc.tmp");
+    // that would parse fine and be served forever. The temp name carries a
+    // unique suffix so two fetches for one track cannot clobber each other.
+    let temp = path.with_extension(format!("{}.lrc.tmp", unique_suffix()));
     if tokio::fs::write(&temp, lrc).await.is_err() {
         let _ = tokio::fs::remove_file(&temp).await;
         return;
@@ -274,6 +275,17 @@ async fn write_cache(path: &std::path::Path, lrc: &str) {
     if tokio::fs::rename(&temp, path).await.is_err() {
         let _ = tokio::fs::remove_file(&temp).await;
     }
+}
+
+/// Process id plus a counter: enough to keep concurrent writes apart.
+fn unique_suffix() -> String {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static COUNTER: AtomicU64 = AtomicU64::new(0);
+    format!(
+        "{}-{}",
+        std::process::id(),
+        COUNTER.fetch_add(1, Ordering::Relaxed)
+    )
 }
 
 fn client() -> Option<&'static reqwest::Client> {
