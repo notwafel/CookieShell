@@ -45,6 +45,20 @@ pub fn config_reloaded(app: &mut App, cfg: Config) -> Task<Message> {
     app.last_camera = None;
     app.snap_sent = false;
     app.cfg = cfg;
+    // `hide_on_fullscreen` is live, but the driftwm handler only reacts when
+    // the snapshot itself changes; apply the current decision here.
+    let bar = if should_hide_bar(&app.cfg, app.feed.fullscreen().is_some()) {
+        let hidden = match app.registry.get(Role::Bar) {
+            Some(id) => {
+                app.registry.set(Role::Bar, None);
+                Task::done(Message::RemoveWindow(id))
+            }
+            None => Task::none(),
+        };
+        Task::batch([hidden, super::panel::panel_dismiss(app)])
+    } else {
+        super::core::reopen_bar(app)
+    };
     // The offset is hot-reloadable: move the active line without a refetch.
     let offset = app.cfg.modules.music.lyrics_offset_ms;
     let position = match &app.music {
@@ -55,6 +69,7 @@ pub fn config_reloaded(app: &mut App, cfg: Config) -> Task<Message> {
     // The tray subscription is keyed on its mode, so a change restarts it; an
     // open tray menu belongs to the old mode and closes with it.
     let tray_menu_open = app.tray_menu.is_some()
+        || app.pending_tray_menu.is_some()
         || (app.menu.open && matches!(app.menu.kind, MenuKind::Tray | MenuKind::TrayList));
     let close = if tray_mode_changed && tray_menu_open {
         super::panel::panel_dismiss(app)
@@ -62,7 +77,12 @@ pub fn config_reloaded(app: &mut App, cfg: Config) -> Task<Message> {
         Task::none()
     };
     super::panel::sync_width(app);
-    Task::batch([close, redraw_mapped(app)])
+    Task::batch([close, bar, redraw_mapped(app)])
+}
+
+/// Whether a reload should hide the bar right now.
+fn should_hide_bar(cfg: &Config, fullscreen: bool) -> bool {
+    cfg.bar.hide_on_fullscreen && fullscreen
 }
 
 /// Redraw every mapped surface after a live config change.
@@ -93,7 +113,9 @@ pub fn load_config(path: &Path) -> Option<Config> {
 mod tests {
     use super::*;
     use crate::app::Message;
+    use crate::ipc::proto::{ScreenWindow, StateSnapshot};
     use crate::services::weather::Weather;
+    use iced::window::Id;
 
     #[test]
     fn load_accepts_a_good_file() {
@@ -197,5 +219,48 @@ mod tests {
         let _ = app.update(Message::ConfigReloaded(Box::new(cfg)));
         assert!(app.menu.open);
         assert!(app.tray_menu.is_some());
+    }
+
+    #[test]
+    fn tray_mode_change_clears_a_pending_tray_menu() {
+        let mut app = App::new(Config::default());
+        app.pending_tray_menu = Some(("svc".to_owned(), "/menu".to_owned()));
+        let mut cfg = app.cfg.clone();
+        cfg.modules.tray.mode = "off".to_owned();
+        let _ = app.update(Message::ConfigReloaded(Box::new(cfg)));
+        assert!(app.pending_tray_menu.is_none());
+    }
+
+    #[test]
+    fn hide_decision_needs_both_the_flag_and_a_fullscreen_window() {
+        let mut cfg = Config::default();
+        assert!(should_hide_bar(&cfg, true));
+        assert!(!should_hide_bar(&cfg, false));
+        cfg.bar.hide_on_fullscreen = false;
+        assert!(!should_hide_bar(&cfg, true));
+    }
+
+    #[test]
+    fn reload_applies_hide_on_fullscreen_both_ways() {
+        let mut app = App::new(Config::default());
+        app.registry.set(Role::Bar, Some(Id::unique()));
+        let _ = app.update(Message::Driftwm(StateSnapshot {
+            fullscreen: Some(ScreenWindow::default()),
+            ..Default::default()
+        }));
+        assert_eq!(app.registry.get(Role::Bar), None);
+
+        // Turning the option off reopens the bar even though the fullscreen
+        // snapshot has not changed.
+        let mut cfg = app.cfg.clone();
+        cfg.bar.hide_on_fullscreen = false;
+        let _ = app.update(Message::ConfigReloaded(Box::new(cfg)));
+        assert!(app.registry.get(Role::Bar).is_some());
+
+        // Turning it back on hides the mapped bar again.
+        let mut cfg = app.cfg.clone();
+        cfg.bar.hide_on_fullscreen = true;
+        let _ = app.update(Message::ConfigReloaded(Box::new(cfg)));
+        assert_eq!(app.registry.get(Role::Bar), None);
     }
 }

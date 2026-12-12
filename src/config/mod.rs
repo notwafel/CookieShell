@@ -124,28 +124,10 @@ pub fn load_or_default(path: &Path) -> (Config, Vec<String>) {
 /// Classify a config change. Restart-required fields are checked first, in
 /// surface-geometry order; everything else reloads live.
 pub fn reload_kind(old: &Config, new: &Config) -> ReloadKind {
-    if old.bar.height != new.bar.height {
-        return ReloadKind::NeedsRestart("bar.height");
+    match geometry_changes(old, new).first() {
+        Some(field) => ReloadKind::NeedsRestart(field),
+        None => ReloadKind::Live,
     }
-    if old.bar.margin != new.bar.margin {
-        return ReloadKind::NeedsRestart("bar.margin");
-    }
-    if old.bar.output != new.bar.output {
-        return ReloadKind::NeedsRestart("bar.output");
-    }
-    if old.bar.font != new.bar.font {
-        return ReloadKind::NeedsRestart("bar.font");
-    }
-    if old.bar.font_size != new.bar.font_size {
-        return ReloadKind::NeedsRestart("bar.font_size");
-    }
-    if old.island.width_collapsed != new.island.width_collapsed {
-        return ReloadKind::NeedsRestart("island.width_collapsed");
-    }
-    if old.island.width_expanded != new.island.width_expanded {
-        return ReloadKind::NeedsRestart("island.width_expanded");
-    }
-    ReloadKind::Live
 }
 
 impl Config {

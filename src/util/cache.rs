@@ -14,8 +14,10 @@ mod tests {
 
     #[test]
     fn builds_a_directory_under_the_home_cache() {
-        let path = dir("lyrics").expect("HOME is set in tests");
-        assert!(path.ends_with(".cache/cookieshell/lyrics"));
-        assert!(path.is_absolute());
+        let Some(home) = std::env::var_os("HOME") else {
+            return;
+        };
+        let path = dir("lyrics").expect("HOME is set");
+        assert_eq!(path, PathBuf::from(home).join(".cache/cookieshell/lyrics"));
     }
 }

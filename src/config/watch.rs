@@ -2,6 +2,8 @@
 //!
 //! The parent directory is watched because editors save by writing a sibling
 //! and renaming it over the target; the file itself keeps no stable inode.
+//! When that directory does not exist yet, the nearest existing ancestor is
+//! watched and the watch moves down once the directory appears.
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -54,6 +56,29 @@ pub fn is_config_path(event: &Path, config: &Path) -> bool {
     event.file_name() == config.file_name()
 }
 
+/// Nearest ancestor of `path` that `exists` accepts.
+///
+/// A fresh install may start before the config directory exists; watching an
+/// ancestor keeps the shell alive until the directory is created.
+fn existing_ancestor(path: &Path, exists: impl Fn(&Path) -> bool) -> PathBuf {
+    let mut current = path;
+    while !exists(current) {
+        match current.parent() {
+            Some(parent) if parent != current => current = parent,
+            _ => break,
+        }
+    }
+    current.to_path_buf()
+}
+
+/// Whether an event should trigger a reload.
+///
+/// Either the config file changed, or an ancestor of its directory appeared
+/// (which may be the directory itself).
+fn is_relevant(event: &Path, config: &Path, dir: &Path) -> bool {
+    is_config_path(event, config) || dir.starts_with(event)
+}
+
 /// Debounced reload subscription for `path`.
 pub fn subscription(path: PathBuf) -> iced::Subscription<Message> {
     iced::Subscription::run_with(path, stream)
@@ -62,6 +87,10 @@ pub fn subscription(path: PathBuf) -> iced::Subscription<Message> {
 /// Everything one reload needs to remember between events.
 struct Watch {
     path: PathBuf,
+    /// The directory whose contents decide a reload.
+    dir: PathBuf,
+    /// The directory actually watched; an ancestor of `dir` while it is absent.
+    root: PathBuf,
     /// The watcher itself must stay alive for events to arrive.
     watcher: Option<(RecommendedWatcher, UnboundedReceiver<notify::Result<Event>>)>,
     debounce: Debouncer,
@@ -71,16 +100,23 @@ struct Watch {
 
 impl Watch {
     fn new(path: PathBuf) -> Self {
+        let dir = path
+            .parent()
+            .filter(|parent| !parent.as_os_str().is_empty())
+            .unwrap_or(Path::new("."))
+            .to_path_buf();
         Self {
             path,
+            root: dir.clone(),
+            dir,
             watcher: None,
             debounce: Debouncer::new(DEBOUNCE),
             errors: HashSet::new(),
         }
     }
 
-    /// Start watching the config's parent directory; a failure is logged once
-    /// and leaves the shell running without hot reload.
+    /// Watch `dir`, walking up to an existing ancestor when it is missing; a
+    /// genuine failure is logged once and leaves the shell without hot reload.
     fn start(&mut self) {
         let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
         let mut watcher = match notify::recommended_watcher(sender(tx)) {
@@ -90,20 +126,44 @@ impl Watch {
                 return;
             }
         };
-        let dir = self
-            .path
-            .parent()
-            .filter(|parent| !parent.as_os_str().is_empty())
-            .unwrap_or(Path::new("."));
-        if let Err(error) = watcher.watch(dir, RecursiveMode::NonRecursive) {
-            tracing::warn!(
-                %error,
-                dir = %dir.display(),
-                "cannot watch the config directory; hot reload is off"
-            );
-            return;
+        self.root = existing_ancestor(&self.dir, |candidate| candidate.exists());
+        loop {
+            match watcher.watch(&self.root, RecursiveMode::NonRecursive) {
+                Ok(()) => break,
+                Err(error) => {
+                    let Some(parent) = self.root.parent().filter(|parent| *parent != self.root)
+                    else {
+                        tracing::warn!(
+                            %error,
+                            dir = %self.dir.display(),
+                            "cannot watch the config directory; hot reload is off"
+                        );
+                        return;
+                    };
+                    self.root = parent.to_path_buf();
+                }
+            }
         }
         self.watcher = Some((watcher, rx));
+    }
+}
+
+/// Move the watch down to `dir` once it exists.
+fn advance(watcher: &mut RecommendedWatcher, dir: &Path, root: &mut PathBuf) {
+    if *root == dir {
+        return;
+    }
+    let next = existing_ancestor(dir, |candidate| candidate.exists());
+    if next == *root {
+        return;
+    }
+    match watcher.watch(&next, RecursiveMode::NonRecursive) {
+        Ok(()) => *root = next,
+        Err(error) => tracing::warn!(
+            %error,
+            dir = %next.display(),
+            "cannot watch the config directory yet; keeping the parent watch"
+        ),
     }
 }
 
@@ -122,15 +182,21 @@ fn stream(path: &PathBuf) -> impl Stream<Item = Message> + use<> {
     let mut watch = Watch::new(path.clone());
     watch.start();
     stream::unfold(watch, |mut watch| async move {
-        let (_, rx) = watch.watcher.as_mut()?;
+        let (watcher, rx) = watch.watcher.as_mut()?;
         loop {
-            // Wait for one event naming the config file.
+            // Wait for one event that can change the config.
             loop {
                 match rx.recv().await? {
-                    Ok(event) if event.paths.iter().any(|p| is_config_path(p, &watch.path)) => {
-                        break;
+                    Ok(event) => {
+                        advance(watcher, &watch.dir, &mut watch.root);
+                        if event
+                            .paths
+                            .iter()
+                            .any(|p| is_relevant(p, &watch.path, &watch.dir))
+                        {
+                            break;
+                        }
                     }
-                    Ok(_) => {}
                     Err(error) => tracing::warn!(%error, "config watch event failed"),
                 }
             }
@@ -142,7 +208,12 @@ fn stream(path: &PathBuf) -> impl Stream<Item = Message> + use<> {
                 loop {
                     match rx.try_recv() {
                         Ok(Ok(event)) => {
-                            if event.paths.iter().any(|p| is_config_path(p, &watch.path)) {
+                            advance(watcher, &watch.dir, &mut watch.root);
+                            if event
+                                .paths
+                                .iter()
+                                .any(|p| is_relevant(p, &watch.path, &watch.dir))
+                            {
                                 watch.debounce.push(Instant::now());
                                 more = true;
                             }
@@ -160,6 +231,8 @@ fn stream(path: &PathBuf) -> impl Stream<Item = Message> + use<> {
                     for warning in warnings {
                         tracing::warn!("{warning}");
                     }
+                    // A later save may repeat an old typo; warn again.
+                    watch.errors.clear();
                     return Some((Message::ConfigReloaded(Box::new(cfg)), watch));
                 }
                 Err(error) => {
@@ -176,37 +249,4 @@ fn stream(path: &PathBuf) -> impl Stream<Item = Message> + use<> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn debounce_collapses_bursts() {
-        let mut d = Debouncer::new(Duration::from_millis(250));
-        let t0 = Instant::now();
-        d.push(t0);
-        d.push(t0 + Duration::from_millis(100));
-        assert!(!d.ready(t0 + Duration::from_millis(300)));
-        assert!(d.ready(t0 + Duration::from_millis(360)));
-    }
-
-    #[test]
-    fn filters_events_by_file_name() {
-        let config = Path::new("/home/u/.config/cookieshell/config.toml");
-        assert!(is_config_path(
-            Path::new("/home/u/.config/cookieshell/config.toml"),
-            config
-        ));
-        assert!(!is_config_path(
-            Path::new("/home/u/.config/cookieshell/config.toml~"),
-            config
-        ));
-        assert!(!is_config_path(
-            Path::new("/home/u/.config/cookieshell/.config.toml.swp"),
-            config
-        ));
-        assert!(!is_config_path(
-            Path::new("/home/u/.config/cookieshell/other.toml"),
-            config
-        ));
-    }
-}
+mod tests;

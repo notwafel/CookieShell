@@ -14,7 +14,11 @@ pub const USER_AGENT: &str = concat!("cookieshell/", env!("CARGO_PKG_VERSION"));
 pub fn client(timeout: Duration) -> Option<&'static reqwest::Client> {
     static CLIENTS: OnceLock<Mutex<HashMap<Duration, &'static reqwest::Client>>> = OnceLock::new();
     let clients = CLIENTS.get_or_init(|| Mutex::new(HashMap::new()));
-    let mut clients = clients.lock().ok()?;
+    // A poisoned lock must not disable HTTP for the rest of the process; the
+    // map itself is still consistent, only a builder panicked while holding it.
+    let mut clients = clients
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     if let Some(&client) = clients.get(&timeout) {
         return Some(client);
     }

@@ -90,7 +90,7 @@ pub fn escape(app: &mut App) -> Task<Message> {
     super::panel::panel_dismiss(app)
 }
 
-fn reopen_bar(app: &mut App) -> Task<Message> {
+pub(crate) fn reopen_bar(app: &mut App) -> Task<Message> {
     if app.registry.get(Role::Bar).is_some() {
         return Task::none();
     }

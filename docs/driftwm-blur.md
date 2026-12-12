@@ -4,11 +4,11 @@ Shell rysuje półprzezroczyste tło (np. `bar.background = "#1c1c1ecc"`). Rozmy
 
 ## 1. Preferowana: `ext-background-effect-v1`
 
-`iced_exwlshell` wystawia `BlurRegions`, a CookieShell zgłasza przez `ext-background-effect-v1` prostokąty pigułek i paneli. Kompozytor rozmywa dokładnie te regiony.
+`iced_exwlshell` wystawia `BlurOption::FullRegion`, a CookieShell zgłasza przez `ext-background-effect-v1` całe powierzchnie pigułek i paneli. Kompozytor rozmywa całe te powierzchnie.
 
 Wymagania:
 
-- driftwm z obsługą `ext-background-effect-v1` (klient sam deklaruje region).
+- driftwm z obsługą `ext-background-effect-v1` (klient sam deklaruje blur).
 - Powierzchnie warstwowe CookieShella: `cookieshell-bar`, `cookieshell-panel`, `cookieshell-menu` (scrim celowo bez blura).
 
 Globalne `[decorations] blur` w driftwm **nie** obejmuje layer surfaces. Blur musi przyjść z regionu klienta albo z window rule.

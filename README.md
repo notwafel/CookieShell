@@ -21,14 +21,17 @@ cargo build --release
 install -Dm755 target/release/cookieshell ~/.local/bin/cookieshell
 ```
 
-Następnie uruchom shell z konfiguracji driftwm, np.:
+Następnie dodaj autostart do configu driftwm. Instalator wypisuje gotowy blok, ale celowo go nie wpisuje: repo zna ścieżkę pliku, nie zna jednak klucza autostartu Twojej wersji driftwm. Sprawdź linię przed wklejeniem:
 
 ```toml
-[autostart]
-"cookieshell" = "cookieshell"
+# >>> cookieshell >>>
+exec-once = "/home/twoj-user/.local/bin/cookieshell"
+# <<< cookieshell <<<
 ```
 
-albo z terminala w sesji Wayland:
+Instalator wypisuje dokładną ścieżkę wynikającą z `--prefix` (domyślnie `~/.local/bin/cookieshell`). Jeśli Twoja wersja driftwm używa innej nazwy niż `exec-once`, dopasuj ją do dokumentacji tej wersji.
+
+Możesz też uruchomić shell z terminala w sesji Wayland:
 
 ```sh
 cookieshell
@@ -162,6 +165,8 @@ Shell nie przejmuje globalnych skrótów. Przełączanie desktopów i panelu bin
 "mod+Tab" = "spawn cookieshell msg desktop next"
 "mod+space" = "spawn cookieshell msg toggle-island"
 ```
+
+Nazwy sekcji i klawiszy zależą od wersji driftwm — sprawdź je w dokumentacji swojej wersji przed wklejeniem.
 
 Uwaga: `mod+1..4` w driftwm domyślnie chodzą do bookmarków. CookieShell ich nie nadpisuje — jeśli chcesz nimi przełączać desktopy, zmień bindingi sam.
 
