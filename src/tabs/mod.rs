@@ -59,7 +59,7 @@ impl Tab {
     }
 }
 
-/// Lyrics mode replaces the Music body with a taller scrolling view.
+/// Lyrics mode replaces the Music body with a short, three-line view.
 pub fn lyrics_height() -> u16 {
     220
 }

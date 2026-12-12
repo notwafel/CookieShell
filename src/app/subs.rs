@@ -10,7 +10,7 @@ use crate::services::{
     ServiceState, audio, battery, bluetooth, hostinfo, lyrics, mpris, network, sysinfo, weather,
 };
 use crate::surfaces::menu::MenuKind;
-use crate::tabs::Tab;
+use crate::tabs::{Tab, lyrics_mode};
 
 use super::{App, Message};
 
@@ -113,9 +113,10 @@ fn music_visible(app: &App) -> bool {
         || (app.menu.open && app.menu.kind == MenuKind::Island)
 }
 
-/// Lyrics are fetched only while the Music tab shows them and a track exists.
+/// Lyrics are fetched only while the Music tab shows them, the module is on
+/// and a track exists.
 fn lyrics_request(app: &App) -> Option<lyrics::Request> {
-    if !(app.panel.open && app.panel.tab == Tab::Music && app.panel.lyrics) {
+    if !(app.panel.open && lyrics_mode(app)) || !app.cfg.modules.music.lyrics {
         return None;
     }
     let ServiceState::Ready(player) = &app.music else {
@@ -268,6 +269,27 @@ mod tests {
         app.lyrics.begin(Some(request.key()));
         app.lyrics
             .set_lines(crate::util::lrc::parse_lrc("[00:01.00]one"), 0, 0);
+        assert!(lyrics_request(&app).is_none());
+    }
+
+    #[test]
+    fn lyrics_fetch_honors_the_module_switch() {
+        let mut app = App::new(crate::config::Config::default());
+        app.panel.open_tab(Tab::Music);
+        app.panel.lyrics = true;
+        app.music = ServiceState::Ready(crate::services::mpris::PlayerState {
+            status: crate::services::mpris::Playback::Playing,
+            title: "Song".to_owned(),
+            artist: "Band".to_owned(),
+            album: "Record".to_owned(),
+            art_url: None,
+            art: None,
+            position_ms: 0,
+            length_ms: Some(185_000),
+            can_go_next: true,
+            can_go_previous: true,
+        });
+        app.cfg.modules.music.lyrics = false;
         assert!(lyrics_request(&app).is_none());
     }
 }

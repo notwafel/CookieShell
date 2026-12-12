@@ -73,9 +73,19 @@ impl LyricsState {
         if active == self.active {
             return;
         }
+        let previous = self.active.map_or(0.0, |index| index as f32);
         self.active = active;
-        self.target = active.map_or(0.0, |index| index as f32);
-        self.settled = false;
+        let target = active.map_or(0.0, |index| index as f32);
+        self.target = target;
+        // A backward step or a jump of more than two lines lands immediately:
+        // a crawl would push the three-line block outside the short window.
+        let step = previous - target;
+        if step > 0.0 || step.abs() > 2.0 {
+            self.offset = Spring::new(target);
+            self.settled = true;
+        } else {
+            self.settled = false;
+        }
     }
 
     /// Advance the scroll spring one frame.
@@ -91,6 +101,11 @@ impl LyricsState {
     /// Whether this track's fetch already produced lines or an error.
     pub fn attempted(&self) -> bool {
         self.attempted
+    }
+
+    /// Whether the loaded lines belong to the given track key.
+    pub fn is_for(&self, key: &str) -> bool {
+        self.track.as_deref() == Some(key)
     }
 
     /// Fractional offset in lines while the spring catches up.
@@ -153,6 +168,25 @@ mod tests {
     }
 
     #[test]
+    fn a_large_jump_lands_immediately() {
+        let mut state = LyricsState::default();
+        let lines: Vec<LrcLine> = (0..50)
+            .map(|index| LrcLine {
+                at_ms: index * 1_000,
+                text: format!("line {index}"),
+            })
+            .collect();
+        state.set_lines(lines, 0, 0);
+        assert_eq!(state.active, Some(0));
+
+        state.advance(40_000, 0);
+        assert_eq!(state.active, Some(40));
+        assert!(state.settled(), "a 40-line jump does not crawl");
+        assert_eq!(state.offset.value, 40.0);
+        assert_eq!(state.shift(), 0.0);
+    }
+
+    #[test]
     fn offset_shifts_the_active_line_both_ways() {
         let mut state = LyricsState::default();
         state.set_lines(lines(), 1_000, 500);
@@ -209,5 +243,14 @@ mod tests {
         assert!(state.attempted(), "same track keeps its result");
         state.begin(Some("other".to_owned()));
         assert!(!state.attempted(), "a new track fetches again");
+    }
+
+    #[test]
+    fn lines_only_show_for_the_track_they_belong_to() {
+        let mut state = LyricsState::default();
+        state.begin(Some("track".to_owned()));
+        state.set_lines(lines(), 0, 0);
+        assert!(state.is_for("track"));
+        assert!(!state.is_for("other"));
     }
 }

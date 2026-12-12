@@ -7,14 +7,12 @@ use iced::{Alignment, Border, Color, Element, Length, Padding};
 use crate::app::{App, Message};
 use crate::model::lyrics::LyricsState;
 use crate::services::ServiceState;
+use crate::services::lyrics;
 use crate::theme::Theme;
 use crate::util::lrc::LrcLine;
 use crate::util::text::truncate_at_chars;
 use crate::widgets::icon;
 
-const PREV_H: f32 = 22.0;
-const CUR_H: f32 = 30.0;
-const NEXT_H: f32 = 22.0;
 const TOP: f32 = 14.0;
 const GAP: f32 = 4.0;
 
@@ -25,6 +23,14 @@ pub fn view(app: &App) -> Element<'_, Message> {
     let body = match &app.music {
         ServiceState::Unavailable(_) => message("No track", theme),
         ServiceState::Ready(player) if player.title.trim().is_empty() => message("No track", theme),
+        // Lines loaded for another track are not shown while the poll catches up.
+        ServiceState::Ready(player)
+            if !app
+                .lyrics
+                .is_for(&lyrics::Request::for_player(player).key()) =>
+        {
+            message("…", theme)
+        }
         ServiceState::Ready(_) if app.lyrics.error => message("No synced lyrics", theme),
         ServiceState::Ready(_) if app.lyrics.lines.is_empty() => message("…", theme),
         ServiceState::Ready(_) => lines(&app.lyrics, theme),
@@ -71,13 +77,17 @@ fn lines<'a>(state: &'a LyricsState, theme: &'a Theme) -> Element<'a, Message> {
         None => state.lines.first(),
     };
 
+    // Row heights follow the font size so a large `bar.font_size` is not clipped.
+    let prev_h = theme.text.size * 1.5;
+    let cur_h = theme.text.size * 2.1;
+
     // `shift` is negative while the spring catches up, so the block starts one
     // line lower and slides up into place.
-    let top = (TOP - state.shift() * (CUR_H + GAP)).max(0.0);
+    let top = (TOP - state.shift() * (cur_h + GAP)).max(0.0);
     let content = column![
         line(
             previous,
-            PREV_H,
+            prev_h,
             theme.text.size - 1.0,
             theme.palette.muted,
             false,
@@ -85,15 +95,15 @@ fn lines<'a>(state: &'a LyricsState, theme: &'a Theme) -> Element<'a, Message> {
         ),
         line(
             current,
-            CUR_H,
+            cur_h,
             theme.text.size + 3.0,
             theme.palette.accent,
-            true,
+            current.is_some(),
             theme
         ),
         line(
             next,
-            NEXT_H,
+            prev_h,
             theme.text.size - 1.0,
             theme.palette.muted,
             false,

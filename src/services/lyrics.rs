@@ -98,11 +98,24 @@ pub fn within_tolerance(duration_secs: f64, length_ms: u64) -> bool {
     (duration_secs - target).abs() <= DURATION_TOLERANCE
 }
 
-/// First search result matching the track length within the tolerance.
+/// Whether a search result actually carries synced lyrics to show.
+fn has_synced(track: &Track) -> bool {
+    track
+        .synced_lyrics
+        .as_deref()
+        .is_some_and(|lrc| !lrc.trim().is_empty())
+}
+
+/// First search result with synced lyrics matching the track length.
 pub fn first_duration_match(tracks: &[Track], length_ms: u64) -> Option<usize> {
     tracks
         .iter()
-        .position(|track| within_tolerance(track.duration, length_ms))
+        .position(|track| has_synced(track) && within_tolerance(track.duration, length_ms))
+}
+
+/// First search result with synced lyrics, for a track of unknown length.
+pub fn first_synced(tracks: &[Track]) -> Option<usize> {
+    tracks.iter().position(has_synced)
 }
 
 /// Fetch lyrics for one track; a cache hit skips HTTP entirely.
@@ -164,30 +177,33 @@ async fn get_synced(
     album: &str,
     length_ms: u64,
 ) -> Result<String, Error> {
-    let seconds = (length_ms / 1000).to_string();
-    let direct = client
-        .get(format!("{API}/get"))
-        .query(&[
-            ("track_name", title),
-            ("artist_name", artist),
-            ("album_name", album),
-            ("duration", seconds.as_str()),
-        ])
-        .send()
-        .await
-        .map_err(|error| {
-            tracing::warn!(%error, "LRCLIB lookup failed");
-            Error::Http
-        })?;
+    // Without a known length the direct lookup cannot match, so search instead.
+    if length_ms > 0 {
+        let seconds = (length_ms / 1000).to_string();
+        let direct = client
+            .get(format!("{API}/get"))
+            .query(&[
+                ("track_name", title),
+                ("artist_name", artist),
+                ("album_name", album),
+                ("duration", seconds.as_str()),
+            ])
+            .send()
+            .await
+            .map_err(|error| {
+                tracing::warn!(%error, "LRCLIB lookup failed");
+                Error::Http
+            })?;
 
-    if direct.status().is_success() {
-        let body = read_body(direct).await?;
-        let track: Track = serde_json::from_str(&body).map_err(|_| Error::Parse)?;
-        if let Some(lrc) = track.synced_lyrics.filter(|lrc| !lrc.trim().is_empty()) {
-            return Ok(lrc);
+        if direct.status().is_success() {
+            let body = read_body(direct).await?;
+            let track: Track = serde_json::from_str(&body).map_err(|_| Error::Parse)?;
+            if let Some(lrc) = track.synced_lyrics.filter(|lrc| !lrc.trim().is_empty()) {
+                return Ok(lrc);
+            }
+        } else if direct.status() != reqwest::StatusCode::NOT_FOUND {
+            return Err(Error::Http);
         }
-    } else if direct.status() != reqwest::StatusCode::NOT_FOUND {
-        return Err(Error::Http);
     }
 
     let search = client
@@ -204,7 +220,12 @@ async fn get_synced(
     }
     let body = read_body(search).await?;
     let tracks: Vec<Track> = serde_json::from_str(&body).map_err(|_| Error::Parse)?;
-    let index = first_duration_match(&tracks, length_ms).ok_or(Error::NotFound)?;
+    let index = if length_ms > 0 {
+        first_duration_match(&tracks, length_ms)
+    } else {
+        first_synced(&tracks)
+    }
+    .ok_or(Error::NotFound)?;
     tracks[index]
         .synced_lyrics
         .clone()
@@ -243,7 +264,16 @@ async fn write_cache(path: &std::path::Path, lrc: &str) {
     if let Some(parent) = path.parent() {
         let _ = tokio::fs::create_dir_all(parent).await;
     }
-    let _ = tokio::fs::write(path, lrc).await;
+    // Write a sibling then rename, so a crash never leaves a truncated file
+    // that would parse fine and be served forever.
+    let temp = path.with_extension("lrc.tmp");
+    if tokio::fs::write(&temp, lrc).await.is_err() {
+        let _ = tokio::fs::remove_file(&temp).await;
+        return;
+    }
+    if tokio::fs::rename(&temp, path).await.is_err() {
+        let _ = tokio::fs::remove_file(&temp).await;
+    }
 }
 
 fn client() -> Option<&'static reqwest::Client> {

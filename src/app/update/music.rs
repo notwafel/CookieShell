@@ -149,7 +149,9 @@ fn sync_lyrics(app: &mut App) {
                 .begin(Some(lyrics::Request::for_player(player).key()));
             app.lyrics.advance(player.position_ms, offset);
         }
-        ServiceState::Unavailable(_) => app.lyrics.begin(None),
+        // A transient outage keeps the lines and the attempted marker, like the
+        // artwork; the view shows `No track` while the player is gone.
+        ServiceState::Unavailable(_) => {}
     }
 }
 
@@ -273,5 +275,35 @@ mod tests {
         let _ = lyrics(&mut app, "track".to_owned(), Err(lyrics::Error::NotFound));
         assert!(app.lyrics.error);
         assert!(app.lyrics.lines.is_empty());
+    }
+
+    #[test]
+    fn lyrics_survive_a_transient_unavailable_poll() {
+        fn player() -> ServiceState<PlayerState> {
+            ServiceState::Ready(PlayerState {
+                status: Playback::Playing,
+                title: "Song".to_owned(),
+                artist: "Band".to_owned(),
+                album: String::new(),
+                art_url: None,
+                art: None,
+                position_ms: 1_000,
+                length_ms: Some(60_000),
+                can_go_next: false,
+                can_go_previous: false,
+            })
+        }
+
+        let mut app = App::new(crate::config::Config::default());
+        let _ = state(&mut app, player());
+        app.lyrics
+            .set_lines(crate::util::lrc::parse_lrc("[00:01.00]one"), 1_000, 0);
+
+        let _ = state(&mut app, ServiceState::Unavailable("bus went away"));
+        assert_eq!(app.lyrics.lines.len(), 1, "one outage keeps the lines");
+        assert!(app.lyrics.attempted(), "and does not refetch");
+
+        let _ = state(&mut app, player());
+        assert_eq!(app.lyrics.lines.len(), 1, "same track keeps its lines");
     }
 }

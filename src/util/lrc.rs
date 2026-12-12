@@ -120,6 +120,33 @@ mod tests {
     }
 
     #[test]
+    fn pads_short_fractions() {
+        let lines = parse_lrc("[00:01.05]a\n[00:02.005]b\n");
+        let stamps: Vec<u64> = lines.iter().map(|line| line.at_ms).collect();
+        assert_eq!(stamps, vec![1_050, 2_005]);
+    }
+
+    #[test]
+    fn accepts_three_digit_minutes() {
+        let lines = parse_lrc("[100:00]long\n[999:59.999]longer\n");
+        let stamps: Vec<u64> = lines.iter().map(|line| line.at_ms).collect();
+        assert_eq!(stamps, vec![6_000_000, 59_999_999]);
+    }
+
+    #[test]
+    fn blank_lines_between_stamps_are_ignored() {
+        let lines = parse_lrc("\n\n[00:01.00]one\n\n[00:02.00]two\n\n");
+        assert_eq!(lines.len(), 2);
+    }
+
+    #[test]
+    fn text_may_contain_brackets_after_the_stamps() {
+        let lines = parse_lrc("[00:01.00]hello [world]\n[00:02.00][not-a-stamp]kept\n");
+        assert_eq!(lines[0].text, "hello [world]");
+        assert_eq!(lines[1].text, "kept");
+    }
+
+    #[test]
     fn drops_metadata_tags() {
         let src = "[ar:Artist]\n[ti:Title]\n[offset:+500]\n[00:01.00]first\n";
         let lines = parse_lrc(src);
