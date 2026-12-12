@@ -1,6 +1,7 @@
 //! Panel tabs: one enum and one dispatch point for every tab body.
 
 pub mod about;
+pub mod lyrics;
 pub mod music;
 pub mod system;
 pub mod today;
@@ -63,12 +64,18 @@ pub fn lyrics_height() -> u16 {
     220
 }
 
+/// Whether the Music tab currently renders lyrics instead of the player.
+pub fn lyrics_mode(app: &App) -> bool {
+    app.panel.tab == Tab::Music && app.panel.lyrics
+}
+
 /// Single dispatch point; each tab task extends this match arm.
 pub fn view(app: &App, tab: Tab) -> Element<'_, Message> {
     match tab {
         Tab::Today => today::view(app),
         Tab::System => system::view(app),
         Tab::About => about::view(app),
+        Tab::Music if app.panel.lyrics => lyrics::view(app),
         Tab::Music => music::view(app),
     }
 }
@@ -85,5 +92,28 @@ mod tests {
         assert_eq!(Tab::from_name("Music"), Some(Tab::Music));
         assert_eq!(Tab::from_name("lyrics"), None);
         assert_eq!(Tab::from_name("wat"), None);
+    }
+
+    #[test]
+    fn lyrics_toggle_switches_the_music_body() {
+        let mut app = App::new(crate::config::Config::default());
+        assert!(!lyrics_mode(&app));
+
+        app.panel.open_tab(Tab::Music);
+        let _ = app.update(Message::LyricsToggle);
+        assert!(app.panel.lyrics);
+        assert!(lyrics_mode(&app));
+
+        let _ = app.update(Message::LyricsToggle);
+        assert!(!app.panel.lyrics);
+        assert!(!lyrics_mode(&app));
+    }
+
+    #[test]
+    fn lyrics_mode_never_takes_over_another_tab() {
+        let mut app = App::new(crate::config::Config::default());
+        app.panel.open_tab(Tab::Today);
+        app.panel.lyrics = true;
+        assert!(!lyrics_mode(&app));
     }
 }

@@ -21,6 +21,7 @@ use crate::config::Config;
 use crate::model::desktops::{DesktopSet, DesktopState};
 use crate::model::feed::FeedState;
 use crate::model::island::IslandState;
+use crate::model::lyrics::LyricsState;
 use crate::model::music::MusicClock;
 use crate::model::panel::PanelState;
 use crate::services::ServiceState;
@@ -73,6 +74,8 @@ pub struct App {
     pub music_seek_preview: Option<f32>,
     /// Last loaded artwork, kept across a transient `Unavailable` poll.
     pub music_art: Option<(String, iced::widget::image::Handle)>,
+    /// Lyrics lines, active line and scroll spring for the current track.
+    pub lyrics: LyricsState,
     /// Contents of the open menu surface.
     pub menu: MenuState,
     /// Power action waiting for its second click within the confirm window.

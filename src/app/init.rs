@@ -7,6 +7,7 @@ use crate::ipc::proto::StateSnapshot;
 use crate::model::desktops::DesktopSet;
 use crate::model::feed::FeedState;
 use crate::model::island::IslandState;
+use crate::model::lyrics::LyricsState;
 use crate::model::panel::PanelState;
 use crate::services::ServiceState;
 use crate::services::hostinfo;
@@ -44,6 +45,7 @@ impl App {
             music_clock: None,
             music_seek_preview: None,
             music_art: None,
+            lyrics: LyricsState::default(),
             menu: MenuState::default(),
             pending_confirm: None,
             last_volume_step: None,

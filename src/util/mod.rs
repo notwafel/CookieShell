@@ -1,6 +1,7 @@
 //! Small pure helpers shared by the views.
 
 pub mod logging;
+pub mod lrc;
 pub mod spawn;
 pub mod spring;
 pub mod text;

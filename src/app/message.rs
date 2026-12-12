@@ -80,6 +80,11 @@ pub enum Message {
         url: String,
         bytes: Option<Vec<u8>>,
     },
+    /// Lyrics loaded out of band for the track with this cache key.
+    Lyrics {
+        key: String,
+        result: Result<Vec<crate::util::lrc::LrcLine>, crate::services::lyrics::Error>,
+    },
     /// Result of a player command; only failures carry text.
     MusicCommand(Result<(), String>),
     OpenPowerMenu,

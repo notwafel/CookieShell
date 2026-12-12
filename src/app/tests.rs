@@ -267,6 +267,26 @@ fn tab_switch_requests_the_new_panel_height() {
 }
 
 #[test]
+fn lyrics_toggle_requests_the_lyrics_height() {
+    use crate::app::surfaces::resize_request;
+
+    let mut app = App::new(Config::default());
+    let _ = app.update(Message::IslandToggle);
+    let panel = app.registry.pending(Role::Panel).expect("panel reserved");
+    let _ = app.update(Message::ShellAppeared(shell(panel)));
+    let _ = app.update(Message::IslandTab(crate::tabs::Tab::Music));
+
+    let _ = app.update(Message::LyricsToggle);
+    let request = resize_request(&app).expect("mapped panel");
+    assert_eq!(request.id, panel);
+    assert_eq!(request.height, crate::tabs::lyrics_height());
+
+    let _ = app.update(Message::LyricsToggle);
+    let request = resize_request(&app).expect("mapped panel");
+    assert_eq!(request.height, crate::tabs::Tab::Music.height());
+}
+
+#[test]
 fn appear_resize_uses_the_current_tab_height() {
     use crate::app::surfaces::resize_request;
 

@@ -63,6 +63,7 @@ pub fn update(app: &mut App, message: Message) -> Task<Message> {
         Message::MusicSeek(fraction) => music::seek(app, fraction),
         Message::MusicArt { url, bytes } => music::art(app, url, bytes),
         Message::MusicCommand(result) => music::command(app, result),
+        Message::Lyrics { key, result } => music::lyrics(app, key, result),
         Message::OpenPowerMenu => panel::open_power_menu(app),
         Message::OpenVolumeMenu => panel::open_volume_menu(app),
         Message::OpenIslandMenu => panel::open_island_menu(app),

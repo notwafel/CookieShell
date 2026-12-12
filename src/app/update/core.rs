@@ -78,10 +78,11 @@ pub fn event(_app: &mut App, event: iced::Event) -> Task<Message> {
     }
 }
 
-/// One 16 ms island frame; the message itself requests a redraw.
+/// One 16 ms frame; the message itself requests a redraw.
 pub fn animation_tick(app: &mut App) -> Task<Message> {
     const FRAME: f32 = 1.0 / 60.0;
     app.island.update(FRAME);
+    app.lyrics.update(FRAME);
     Task::none()
 }
 

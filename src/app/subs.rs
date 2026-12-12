@@ -6,7 +6,9 @@ use std::time::Duration;
 use iced::Subscription;
 
 use crate::ipc;
-use crate::services::{audio, battery, bluetooth, hostinfo, mpris, network, sysinfo, weather};
+use crate::services::{
+    ServiceState, audio, battery, bluetooth, hostinfo, lyrics, mpris, network, sysinfo, weather,
+};
 use crate::surfaces::menu::MenuKind;
 use crate::tabs::Tab;
 
@@ -27,7 +29,7 @@ impl App {
             ipc::subscribe::subscription(),
             ipc::server::subscription(),
             iced::time::every(Duration::from_secs(1)).map(|_| Message::Tick),
-            animation(self.island.settled()),
+            animation(self.island.settled(), self.lyrics.settled()),
             weather,
             system_poll(self.panel.open, self.panel.tab),
             host_poll(self.panel.open, self.panel.tab),
@@ -44,6 +46,7 @@ impl App {
                 self.menu.open && self.menu.kind == MenuKind::Island,
             ),
             music_tick(music_playing(self), music_visible(self)),
+            lyrics::subscription(lyrics_request(self)),
             volume_flush(self.pending_volume_steps != 0),
             hostinfo::updates_subscription(),
             iced::event::listen_with(keyboard_event),
@@ -110,9 +113,29 @@ fn music_visible(app: &App) -> bool {
         || (app.menu.open && app.menu.kind == MenuKind::Island)
 }
 
-/// 16 ms frames only while the island width is moving.
-fn animation(settled: bool) -> Subscription<Message> {
-    if settled {
+/// Lyrics are fetched only while the Music tab shows them and a track exists.
+fn lyrics_request(app: &App) -> Option<lyrics::Request> {
+    if !(app.panel.open && app.panel.tab == Tab::Music && app.panel.lyrics) {
+        return None;
+    }
+    let ServiceState::Ready(player) = &app.music else {
+        return None;
+    };
+    if player.title.trim().is_empty() {
+        return None;
+    }
+    let request = lyrics::Request::for_player(player);
+    // A finished fetch is not repeated when lyrics mode is hidden and shown
+    // again; only a track change asks LRCLIB again.
+    if app.lyrics.attempted() && app.lyrics.track.as_deref() == Some(request.key().as_str()) {
+        return None;
+    }
+    Some(request)
+}
+
+/// 16 ms frames only while the island width or the lyrics spring is moving.
+fn animation(island_settled: bool, lyrics_settled: bool) -> Subscription<Message> {
+    if island_settled && lyrics_settled {
         Subscription::none()
     } else {
         iced::time::every(Duration::from_millis(16)).map(|_| Message::AnimationTick)
@@ -146,8 +169,10 @@ mod tests {
 
     #[test]
     fn animation_subscribes_only_while_moving() {
-        assert_eq!(animation(true).units(), 0);
-        assert_eq!(animation(false).units(), 1);
+        assert_eq!(animation(true, true).units(), 0);
+        assert_eq!(animation(false, true).units(), 1);
+        assert_eq!(animation(true, false).units(), 1);
+        assert_eq!(animation(false, false).units(), 1);
     }
 
     #[test]
@@ -191,5 +216,58 @@ mod tests {
         assert_eq!(music_tick(false, true).units(), 0);
         assert_eq!(music_tick(true, false).units(), 0);
         assert_eq!(music_tick(true, true).units(), 1);
+    }
+
+    #[test]
+    fn lyrics_fetch_only_while_visible_with_a_track() {
+        let mut app = App::new(crate::config::Config::default());
+        assert!(lyrics_request(&app).is_none());
+
+        app.panel.open_tab(Tab::Music);
+        app.panel.lyrics = true;
+        assert!(lyrics_request(&app).is_none(), "no player");
+
+        app.music = ServiceState::Ready(crate::services::mpris::PlayerState {
+            status: crate::services::mpris::Playback::Playing,
+            title: "Song".to_owned(),
+            artist: "Band".to_owned(),
+            album: "Record".to_owned(),
+            art_url: None,
+            art: None,
+            position_ms: 0,
+            length_ms: Some(185_000),
+            can_go_next: true,
+            can_go_previous: true,
+        });
+        let request = lyrics_request(&app).expect("visible track");
+        assert_eq!(request.title, "Song");
+        assert_eq!(request.length_ms, 185_000);
+
+        app.panel.lyrics = false;
+        assert!(lyrics_request(&app).is_none());
+    }
+
+    #[test]
+    fn lyrics_are_not_refetched_after_a_result() {
+        let mut app = App::new(crate::config::Config::default());
+        app.panel.open_tab(Tab::Music);
+        app.panel.lyrics = true;
+        app.music = ServiceState::Ready(crate::services::mpris::PlayerState {
+            status: crate::services::mpris::Playback::Playing,
+            title: "Song".to_owned(),
+            artist: "Band".to_owned(),
+            album: "Record".to_owned(),
+            art_url: None,
+            art: None,
+            position_ms: 0,
+            length_ms: Some(185_000),
+            can_go_next: true,
+            can_go_previous: true,
+        });
+        let request = lyrics_request(&app).expect("visible track");
+        app.lyrics.begin(Some(request.key()));
+        app.lyrics
+            .set_lines(crate::util::lrc::parse_lrc("[00:01.00]one"), 0, 0);
+        assert!(lyrics_request(&app).is_none());
     }
 }

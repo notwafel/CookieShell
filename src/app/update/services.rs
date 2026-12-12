@@ -96,6 +96,13 @@ pub fn config_reloaded(app: &mut App, cfg: Config) -> Task<Message> {
     app.last_camera = None;
     app.snap_sent = false;
     app.cfg = cfg;
+    // The offset is hot-reloadable: move the active line without a refetch.
+    let offset = app.cfg.modules.music.lyrics_offset_ms;
+    let position = match &app.music {
+        ServiceState::Ready(player) => player.position_ms,
+        ServiceState::Unavailable(_) => 0,
+    };
+    app.lyrics.advance(position, offset);
     Task::none()
 }
 
