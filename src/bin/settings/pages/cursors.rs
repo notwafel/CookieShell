@@ -29,7 +29,7 @@ pub fn view<'a>(state: &'a Settings) -> Element<'a, Message> {
     let note = text("Applies to newly started apps. Log out to change the compositor cursor.")
         .size(theme.text_size(11.0))
         .color(theme.palette.muted);
-    let content = column![
+    let mut content = column![
         header,
         size_card(state),
         themes_card(state),
@@ -37,6 +37,13 @@ pub fn view<'a>(state: &'a Settings) -> Element<'a, Message> {
         reset(theme),
     ]
     .spacing(18);
+    if let Some(error) = &state.cursors_error {
+        content = content.push(
+            text(error)
+                .size(theme.text_size(11.0))
+                .color(theme.palette.danger),
+        );
+    }
     container(scrollable(content).height(Length::Fill))
         .width(Length::Fill)
         .height(Length::Fill)
@@ -81,7 +88,7 @@ fn themes_card<'a>(state: &'a Settings) -> Element<'a, Message> {
         text("Cursor theme")
             .size(theme.text_size(16.0))
             .color(theme.palette.fg),
-        text("From ~/.icons, ~/.local/share/icons and /usr/share/icons")
+        text("From ~/.icons, ~/.local/share/icons, /usr/share/icons and $XDG_DATA_DIRS/icons; the list refreshes when this tab opens.")
             .size(theme.text_size(12.0))
             .color(theme.palette.muted),
     ]

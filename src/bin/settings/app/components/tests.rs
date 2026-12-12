@@ -10,7 +10,7 @@ fn settings() -> Settings {
 #[test]
 fn toggling_icons_updates_the_config_and_theme() {
     let mut settings = settings();
-    let _ = settings.update(Message::ComponentsToggle(ComponentToggle::IconsInSwitches));
+    let _ = settings.update(Message::ComponentsToggle(false));
     assert!(!settings.config.appearance.components.icons_in_switches);
     assert!(!settings.theme.icons_in_switches);
     assert!(settings.save.dirty);
@@ -46,7 +46,7 @@ fn changing_the_progress_thickness_marks_the_config_dirty() {
 #[test]
 fn resetting_components_restores_the_defaults() {
     let mut settings = settings();
-    let _ = settings.update(Message::ComponentsToggle(ComponentToggle::IconsInSwitches));
+    let _ = settings.update(Message::ComponentsToggle(false));
     let _ = settings.update(Message::SliderThickness(1.8));
     let _ = settings.update(Message::ProgressThickness(10.0));
     let _ = settings.update(Message::ResetComponents);

@@ -58,8 +58,10 @@ pub struct Settings {
     pub dynamic_path: String,
     /// Why the last wallpaper sample failed, shown on the Dynamic card.
     pub dynamic_error: Option<String>,
-    /// Cursor themes scanned once at startup.
+    /// Cursor themes; scanned when the Cursors tab opens.
     pub cursor_themes: Vec<crate::cursors::CursorTheme>,
+    /// Why the last cursor env write failed, shown on the Cursors page.
+    pub cursors_error: Option<String>,
 }
 
 impl Settings {
@@ -73,9 +75,8 @@ impl Settings {
             .filter(|user| !user.is_empty())
             .unwrap_or_else(|| "user".to_owned());
         let avatar = read_face(&home);
-        let cursor_themes = crate::cursors::scan_default();
         Self {
-            fonts: FontsState::fallback(&theme.fonts, config.appearance.fonts.size_percent),
+            fonts: FontsState::fallback(&theme.fonts),
             config,
             theme,
             page: Page::default(),
@@ -92,7 +93,8 @@ impl Settings {
             dynamic,
             dynamic_path,
             dynamic_error,
-            cursor_themes,
+            cursor_themes: Vec::new(),
+            cursors_error: None,
         }
     }
 

@@ -35,8 +35,8 @@ impl Settings {
                 self.reset_shapes();
                 Task::none()
             }
-            Message::ComponentsToggle(toggle) => {
-                self.toggle_component(toggle);
+            Message::ComponentsToggle(value) => {
+                self.toggle_component(value);
                 Task::none()
             }
             Message::SliderThickness(value) => {

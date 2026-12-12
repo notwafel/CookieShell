@@ -186,7 +186,7 @@ impl<M> canvas::Program<M> for ShapeCanvas {
 }
 
 /// Transparent button style, for wrapping a drawn control.
-pub fn bare_button(_theme: &Theme) -> impl Fn(&iced::Theme, button::Status) -> button::Style {
+pub fn bare_button() -> impl Fn(&iced::Theme, button::Status) -> button::Style {
     |_iced, _status| button::Style {
         background: None,
         text_color: Color::TRANSPARENT,

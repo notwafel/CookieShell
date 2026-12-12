@@ -7,17 +7,13 @@ use cookieshell::config::Components as ConfigComponents;
 use super::Settings;
 use crate::message::Message;
 use crate::pages::appearance::AppearanceTab;
-use crate::pages::components::ComponentToggle;
 
 impl Settings {
-    pub(crate) fn toggle_component(&mut self, toggle: ComponentToggle) {
-        {
-            let components = &mut self.config.appearance.components;
-            let slot = match toggle {
-                ComponentToggle::IconsInSwitches => &mut components.icons_in_switches,
-            };
-            *slot = !*slot;
+    pub(crate) fn toggle_component(&mut self, value: bool) {
+        if self.config.appearance.components.icons_in_switches == value {
+            return;
         }
+        self.config.appearance.components.icons_in_switches = value;
         self.mark_dirty();
     }
 

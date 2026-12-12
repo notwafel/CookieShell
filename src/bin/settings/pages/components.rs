@@ -10,12 +10,6 @@ use crate::design;
 use crate::message::Message;
 use crate::widgets;
 
-/// Which switch a [`Message::ComponentsToggle`] flips.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ComponentToggle {
-    IconsInSwitches,
-}
-
 pub fn view<'a>(state: &'a Settings) -> Element<'a, Message> {
     let theme = &state.theme;
     let content = column![
@@ -39,15 +33,15 @@ fn icons<'a>(state: &'a Settings) -> Element<'a, Message> {
     let on = state.config.appearance.components.icons_in_switches;
     let toggle = button(widgets::switch(on, on, theme))
         .padding(0)
-        .style(widgets::bare_button(theme))
-        .on_press(Message::ComponentsToggle(ComponentToggle::IconsInSwitches));
+        .style(widgets::bare_button())
+        .on_press(Message::ComponentsToggle(!on));
     let header = row![
         column![
             text("Icons in switches")
-                .size(theme.text_size(14.0))
+                .size(theme.text_size(16.0))
                 .color(theme.palette.fg),
             text("A check when on, a cross when off")
-                .size(theme.text_size(11.0))
+                .size(theme.text_size(12.0))
                 .color(theme.palette.muted),
         ]
         .spacing(2)
@@ -209,15 +203,7 @@ fn sliders<'a>(state: &'a Settings) -> Element<'a, Message> {
             .size(theme.text_size(12.0))
             .color(theme.palette.muted)
             .width(60),
-        container(widgets::slider(
-            0.0..=100.0,
-            60.0,
-            1.0,
-            thickness,
-            |_| Message::Noop,
-            theme,
-        ))
-        .width(Length::Fill),
+        container(preview::volume_preview(thickness, theme)).width(Length::Fill),
     ]
     .spacing(12)
     .align_y(Alignment::Center);

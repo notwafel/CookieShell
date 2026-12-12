@@ -20,18 +20,15 @@ pub struct FontsState {
     pub loaded: bool,
     /// A catalog load is in flight, so a second one is not spawned.
     pub loading: bool,
-    /// Size last written to disk, to skip no-op commits.
-    pub committed_size: u32,
 }
 
 impl FontsState {
-    pub fn fallback(fonts: &ThemeFonts, size: u32) -> Self {
+    pub fn fallback(fonts: &ThemeFonts) -> Self {
         Self {
             families: cookieshell::fonts::fallback_families(&current_families(fonts)),
             fallback: Fallback::Missing,
             loaded: false,
             loading: false,
-            committed_size: size,
         }
     }
 
@@ -70,10 +67,6 @@ impl Settings {
         match message {
             Message::FontsSizeChanged(percent) => {
                 self.set_font_size(percent);
-                Task::none()
-            }
-            Message::CommitFontSize => {
-                self.commit_font_size();
                 Task::none()
             }
             Message::FontsToggle(toggle, value) => {
@@ -147,23 +140,13 @@ impl Settings {
         }
     }
 
-    /// Live slider preview: rebuild the theme but do not save.
+    /// Live slider change; every change is saved and the debounce coalesces.
     fn set_font_size(&mut self, percent: f32) {
         let percent = (percent.round() as u32).clamp(80, 140);
         if self.config.appearance.fonts.size_percent == percent {
             return;
         }
         self.config.appearance.fonts.size_percent = percent;
-        self.refresh_theme();
-    }
-
-    /// Persist the previewed size; a release without a change writes nothing.
-    fn commit_font_size(&mut self) {
-        let size = self.config.appearance.fonts.size_percent;
-        if size == self.fonts.committed_size {
-            return;
-        }
-        self.fonts.committed_size = size;
         self.mark_dirty();
     }
 
@@ -188,7 +171,6 @@ impl Settings {
             return;
         }
         self.config.appearance.fonts = defaults;
-        self.fonts.committed_size = self.config.appearance.fonts.size_percent;
         self.mark_dirty();
     }
 

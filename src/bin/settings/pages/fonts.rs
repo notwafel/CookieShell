@@ -135,7 +135,6 @@ fn size_card<'a>(state: &'a Settings) -> Element<'a, Message> {
             .color(theme.palette.fg),
         slider(80.0..=140.0, percent as f32, Message::FontsSizeChanged)
             .step(5.0_f32)
-            .on_release(Message::CommitFontSize)
             .width(220),
     ]
     .spacing(16)

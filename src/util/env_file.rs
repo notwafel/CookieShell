@@ -45,7 +45,10 @@ pub fn write(path: &Path, body: &str) -> io::Result<()> {
         fs::create_dir_all(parent)?;
     }
     let temporary = sibling(path);
-    fs::write(&temporary, body)?;
+    if let Err(error) = fs::write(&temporary, body) {
+        let _ = fs::remove_file(&temporary);
+        return Err(error);
+    }
     if let Err(error) = fs::rename(&temporary, path) {
         let _ = fs::remove_file(&temporary);
         return Err(error);

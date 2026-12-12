@@ -10,7 +10,6 @@ use cookieshell::theme::FontKind;
 
 use crate::pages::Page;
 use crate::pages::appearance::AppearanceTab;
-use crate::pages::components::ComponentToggle;
 use crate::pages::fonts::FontToggle;
 
 /// Window size in logical pixels.
@@ -41,10 +40,8 @@ pub enum Message {
     WallpaperChanged(String),
     /// Sample the wallpaper after the field is submitted or the debounce fires.
     CommitWallpaper,
-    /// Live text scale while the slider moves; saved by `CommitFontSize`.
+    /// Live text scale; every change is saved and the debounce coalesces.
     FontsSizeChanged(f32),
-    /// Persist the text scale after the slider release.
-    CommitFontSize,
     /// Flip one of the Fonts switches.
     FontsToggle(FontToggle, bool),
     /// Open the family picker for one row.
@@ -61,7 +58,7 @@ pub enum Message {
     CornersChanged(f32),
     ResetShapes,
     /// Flip the Icons-in-switches switch.
-    ComponentsToggle(ComponentToggle),
+    ComponentsToggle(bool),
     /// Slider thickness; saved as it changes.
     SliderThickness(f32),
     /// Toggle the wavy progress preview.

@@ -7,9 +7,13 @@ use crate::message::Message;
 use crate::pages::appearance::AppearanceTab;
 
 impl Settings {
-    /// Switch the Appearance tab; opening Fonts starts its catalog load.
+    /// Switch the Appearance tab; opening Fonts starts its catalog load and
+    /// opening Cursors rescans the icon directories.
     pub(crate) fn select_tab(&mut self, tab: AppearanceTab) -> Task<Message> {
         self.appearance_tab = tab;
+        if tab == AppearanceTab::Cursors {
+            self.cursor_themes = crate::cursors::scan_default();
+        }
         self.open_tab(tab)
     }
 

@@ -109,27 +109,18 @@ fn an_unreadable_wallpaper_reports_an_error() {
 }
 
 #[test]
-fn previewing_a_text_size_rebuilds_the_theme_without_saving() {
+fn changing_the_text_size_rebuilds_the_theme_and_saves() {
     let mut settings = settings(palette::DEFAULT_NAME);
     let _ = settings.update(Message::FontsSizeChanged(120.0));
     assert_eq!(settings.config.appearance.fonts.size_percent, 120);
-    assert!(!settings.save.dirty);
+    assert!(settings.save.dirty);
     assert!((settings.theme.fonts.scale - 1.2).abs() < 0.001);
 }
 
 #[test]
-fn committing_the_text_size_marks_the_config_dirty() {
+fn setting_the_same_text_size_does_not_mark_dirty() {
     let mut settings = settings(palette::DEFAULT_NAME);
-    let _ = settings.update(Message::FontsSizeChanged(115.0));
-    let _ = settings.update(Message::CommitFontSize);
-    assert_eq!(settings.config.appearance.fonts.size_percent, 115);
-    assert!(settings.save.dirty);
-}
-
-#[test]
-fn committing_an_unchanged_size_does_not_mark_dirty() {
-    let mut settings = settings(palette::DEFAULT_NAME);
-    let _ = settings.update(Message::CommitFontSize);
+    let _ = settings.update(Message::FontsSizeChanged(100.0));
     assert!(!settings.save.dirty);
 }
 
@@ -187,7 +178,6 @@ fn fallback_notes_wait_for_the_load() {
         fallback: Fallback::Missing,
         loaded: false,
         loading: false,
-        committed_size: 100,
     };
     assert_eq!(missing.fallback_note(), None, "not loaded yet");
 
@@ -221,7 +211,6 @@ fn rounded_note_waits_for_the_load_and_a_rounded_face() {
         fallback: Fallback::None,
         loaded: false,
         loading: false,
-        committed_size: 100,
     };
     assert_eq!(base.rounded_note(true), None, "not loaded yet");
 

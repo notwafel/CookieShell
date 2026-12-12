@@ -41,20 +41,28 @@ pub fn clamp_size(value: f32) -> u32 {
 
 /// Directories scanned for themes, in precedence order.
 pub fn default_dirs(home: &Path) -> Vec<PathBuf> {
+    let data_dirs = std::env::var("XDG_DATA_DIRS").ok();
+    dirs(home, data_dirs.as_deref())
+}
+
+/// Directories for an explicit `XDG_DATA_DIRS`; `None` uses the spec default.
+fn dirs(home: &Path, data_dirs: Option<&str>) -> Vec<PathBuf> {
     let mut dirs = vec![
         home.join(".icons"),
         home.join(".local/share/icons"),
         PathBuf::from("/usr/share/icons"),
     ];
-    let data_dirs =
-        std::env::var("XDG_DATA_DIRS").unwrap_or_else(|_| "/usr/local/share:/usr/share".to_owned());
-    dirs.extend(
-        data_dirs
-            .split(':')
-            .map(str::trim)
-            .filter(|dir| !dir.is_empty())
-            .map(|dir| Path::new(dir).join("icons")),
-    );
+    let data_dirs = data_dirs.unwrap_or("/usr/local/share:/usr/share");
+    for dir in data_dirs
+        .split(':')
+        .map(str::trim)
+        .filter(|dir| !dir.is_empty())
+    {
+        let path = Path::new(dir).join("icons");
+        if !dirs.contains(&path) {
+            dirs.push(path);
+        }
+    }
     dirs
 }
 
@@ -151,6 +159,28 @@ mod tests {
         let themes = scan(&[a.path().to_path_buf(), b.path().to_path_buf()]);
         let names: Vec<&str> = themes.iter().map(|theme| theme.theme.as_str()).collect();
         assert_eq!(names, ["", "alpha", "Zeta"]);
+    }
+
+    #[test]
+    fn default_dirs_splits_xdg_data_dirs_and_skips_empty_entries() {
+        let home = Path::new("/home/u");
+        let found = dirs(home, Some(":/opt/share:/usr/share:"));
+        assert_eq!(
+            found,
+            [
+                home.join(".icons"),
+                home.join(".local/share/icons"),
+                PathBuf::from("/usr/share/icons"),
+                PathBuf::from("/opt/share/icons"),
+            ]
+        );
+    }
+
+    #[test]
+    fn default_dirs_falls_back_when_xdg_data_dirs_is_unset() {
+        let found = dirs(Path::new("/home/u"), None);
+        assert!(found.contains(&PathBuf::from("/usr/local/share/icons")));
+        assert!(found.contains(&PathBuf::from("/usr/share/icons")));
     }
 
     #[test]

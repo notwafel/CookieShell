@@ -36,14 +36,14 @@ impl Settings {
         self.mark_dirty();
     }
 
-    /// The config save and the env file are separate; a failure surfaces in
-    /// the footer without losing the edit.
+    /// The config save and the env file are separate; an env failure is shown
+    /// on the Cursors page and is not cleared by a later config save.
     fn apply_cursors(&mut self) {
         let size = self.config.appearance.cursors.size;
-        let theme = self.config.appearance.cursors.theme.clone();
-        if let Err(error) = cursors::apply(&self.home, &theme, size) {
-            self.footer = Some(format!("Nie można zapisać env kursorów: {error}"));
-        }
+        let result = cursors::apply(&self.home, &self.config.appearance.cursors.theme, size);
+        self.cursors_error = result
+            .err()
+            .map(|error| format!("Nie można zapisać env kursorów: {error}"));
     }
 }
 

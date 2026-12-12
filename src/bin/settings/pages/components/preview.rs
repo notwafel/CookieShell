@@ -42,7 +42,7 @@ pub(super) fn progress<'a>(state: &'a Settings) -> Element<'a, Message> {
         theme,
     ))
     .padding(0)
-    .style(widgets::bare_button(theme))
+    .style(widgets::bare_button())
     .on_press(Message::WavyProgress(!components.wavy_progress));
     let toggle_row = row![
         column![
@@ -102,6 +102,63 @@ pub(super) fn progress<'a>(state: &'a Settings) -> Element<'a, Message> {
             .into(),
         theme,
     )
+}
+
+/// A static slider at 60%, drawn with the configured thickness.
+pub(super) fn volume_preview<'a>(thickness: f32, theme: &Theme) -> Element<'a, Message> {
+    Canvas::new(VolumePreview {
+        thickness,
+        accent: theme.palette.accent,
+        track: theme.palette.border,
+        knob: theme.palette.fg,
+    })
+    .width(Length::Fill)
+    .height(36)
+    .into()
+}
+
+struct VolumePreview {
+    thickness: f32,
+    accent: Color,
+    track: Color,
+    knob: Color,
+}
+
+impl canvas::Program<Message> for VolumePreview {
+    type State = ();
+
+    fn draw(
+        &self,
+        _state: &(),
+        renderer: &Renderer,
+        _theme: &iced::Theme,
+        bounds: Rectangle,
+        _cursor: mouse::Cursor,
+    ) -> Vec<Geometry> {
+        let mut frame = Frame::new(renderer, bounds.size());
+        let rail = widgets::rail_width(self.thickness);
+        let radius = (7.0 * self.thickness).clamp(5.0, 14.0);
+        let y = bounds.height / 2.0;
+        let start = Point::new(radius, y);
+        let end = Point::new((bounds.width - radius).max(start.x), y);
+        let knob = Point::new(start.x + (end.x - start.x) * 0.6, y);
+        frame.stroke(
+            &Path::line(start, end),
+            Stroke::default()
+                .with_color(self.track)
+                .with_width(rail)
+                .with_line_cap(LineCap::Round),
+        );
+        frame.stroke(
+            &Path::line(start, knob),
+            Stroke::default()
+                .with_color(self.accent)
+                .with_width(rail)
+                .with_line_cap(LineCap::Round),
+        );
+        frame.fill(&Path::circle(knob, radius), self.knob);
+        vec![frame.into_geometry()]
+    }
 }
 
 /// Three progress lines, straight or waved, at the configured thickness.
