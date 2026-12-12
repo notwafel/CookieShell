@@ -234,6 +234,30 @@ mod tests {
     }
 
     #[test]
+    fn a_volume_flush_applies_the_trailing_steps_once() {
+        let mut app = App::new(Config::default());
+        app.audio = ready(50);
+
+        let _ = volume_step(&mut app, 1);
+        for _ in 0..2 {
+            app.last_volume_step = Some(Instant::now());
+            let _ = volume_step(&mut app, 1);
+        }
+        assert_eq!(current_volume(&app), Some(55));
+        assert_eq!(app.pending_volume_steps, 2);
+
+        app.last_volume_step = Instant::now().checked_sub(Duration::from_millis(40));
+        let _ = app.update(Message::VolumeFlush);
+        assert_eq!(current_volume(&app), Some(65));
+        assert_eq!(app.pending_volume_steps, 0);
+
+        // Nothing left: a second flush must not move the volume again.
+        let _ = app.update(Message::VolumeFlush);
+        assert_eq!(current_volume(&app), Some(65));
+        assert_eq!(app.pending_volume_steps, 0);
+    }
+
+    #[test]
     fn a_clamped_step_still_starts_the_debounce() {
         let mut app = App::new(Config::default());
         app.audio = ready(100);

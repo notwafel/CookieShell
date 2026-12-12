@@ -47,6 +47,8 @@ pub enum Message {
     AudioCommand(Result<(), String>),
     /// One wheel notch on the volume icon.
     VolumeStep(i8),
+    /// Apply wheel notches coalesced inside the debounce window.
+    VolumeFlush,
     /// Slider value while dragging; not sent to `wpctl`.
     VolumePreview(u8),
     /// Slider value on release; applied and sent to `wpctl`.

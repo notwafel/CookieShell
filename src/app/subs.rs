@@ -35,6 +35,7 @@ impl App {
                 self.cfg.bar.hide_on_fullscreen && self.feed.fullscreen().is_some(),
                 self.menu.open && self.menu.kind == MenuKind::Volume,
             ),
+            volume_flush(self.pending_volume_steps != 0),
             hostinfo::updates_subscription(),
             iced::event::listen_with(keyboard_event),
             iced::window::close_events().map(Message::ShellClosed),
@@ -81,6 +82,15 @@ fn animation(settled: bool) -> Subscription<Message> {
     }
 }
 
+/// Debounce frames only while wheel steps are waiting to be applied.
+fn volume_flush(pending: bool) -> Subscription<Message> {
+    if pending {
+        iced::time::every(audio::STEP_DEBOUNCE).map(|_| Message::VolumeFlush)
+    } else {
+        Subscription::none()
+    }
+}
+
 fn keyboard_event(
     event: iced::Event,
     _status: iced::event::Status,
@@ -123,5 +133,11 @@ mod tests {
         assert_eq!(audio_poll(false, true).units(), 1);
         assert_eq!(audio_poll(true, false).units(), 0);
         assert_eq!(audio_poll(true, true).units(), 0);
+    }
+
+    #[test]
+    fn volume_flush_subscribes_only_while_steps_are_pending() {
+        assert_eq!(volume_flush(false).units(), 0);
+        assert_eq!(volume_flush(true).units(), 1);
     }
 }

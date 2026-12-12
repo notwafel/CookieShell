@@ -47,6 +47,7 @@ pub fn update(app: &mut App, message: Message) -> Task<Message> {
         Message::Audio(state) => audio::audio(app, state),
         Message::AudioCommand(result) => audio::audio_command(app, result),
         Message::VolumeStep(direction) => audio::volume_step(app, direction),
+        Message::VolumeFlush => audio::flush_volume_step(app),
         Message::VolumePreview(value) => audio::volume_preview(app, value),
         Message::VolumeSet(value) => audio::volume_set(app, value),
         Message::MuteToggle => audio::mute(app),
