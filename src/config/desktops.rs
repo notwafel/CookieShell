@@ -1,9 +1,9 @@
 //! `[desktops]` section: canvas coordinates and display mode.
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 /// Desktops shown in the bar's left zone.
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
 #[serde(default)]
 pub struct Desktops {
     pub mode: String,
@@ -30,7 +30,7 @@ impl Default for Desktops {
 }
 
 /// One named camera position on the canvas.
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
 #[serde(default)]
 pub struct DesktopItem {
     pub name: String,

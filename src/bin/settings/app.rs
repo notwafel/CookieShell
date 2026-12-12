@@ -1,0 +1,267 @@
+//! Settings app state, update and view.
+
+use std::path::PathBuf;
+use std::time::Instant;
+
+use iced::widget::{column, container, row, stack};
+use iced::window::Id;
+use iced::{Element, Length, Subscription, Task};
+use iced_exwlshell::redraw::Scope;
+
+use cookieshell::config::{self, Config};
+use cookieshell::services::hostinfo::{self, HostInfo};
+use cookieshell::theme::Theme;
+
+use crate::design;
+use crate::home;
+use crate::message::Message;
+use crate::pages::{self, Page};
+use crate::profile::{self, ProfileState};
+use crate::rail;
+use crate::save::{self, SaveState};
+
+/// Everything the settings window holds.
+pub struct Settings {
+    pub config: Config,
+    pub theme: Theme,
+    pub page: Page,
+    pub profile: Option<ProfileState>,
+    /// Id of the app window, for `Escape`.
+    pub window: Option<Id>,
+    pub save: SaveState,
+    /// Save error shown under the page body.
+    pub footer: Option<String>,
+    pub user: String,
+    pub home: PathBuf,
+    pub host: HostInfo,
+    pub avatar: Option<iced::widget::image::Handle>,
+}
+
+impl Settings {
+    pub fn new(config: Config) -> Self {
+        let theme = Theme::from_config(&config);
+        let user = std::env::var("USER")
+            .ok()
+            .filter(|user| !user.is_empty())
+            .unwrap_or_else(|| "user".to_owned());
+        let home = profile::home_dir();
+        let avatar = profile::read_face(&home);
+        Self {
+            config,
+            theme,
+            page: Page::default(),
+            profile: None,
+            window: None,
+            save: SaveState::default(),
+            footer: None,
+            user,
+            home,
+            host: hostinfo::read(),
+            avatar,
+        }
+    }
+
+    pub fn update(&mut self, message: Message) -> Task<Message> {
+        match message {
+            Message::WindowClosed(id) => {
+                if self.window == Some(id) || self.window.is_none() {
+                    iced::exit()
+                } else {
+                    Task::none()
+                }
+            }
+            Message::Escape => self.escape(),
+            Message::Navigate(page) => {
+                self.page = pages::navigate(self.page, page);
+                Task::none()
+            }
+            Message::OpenProfile => {
+                self.profile = Some(ProfileState::default());
+                Task::none()
+            }
+            Message::CloseProfile => {
+                self.profile = None;
+                Task::none()
+            }
+            Message::ChangePicture => {
+                if let Some(profile) = &mut self.profile {
+                    profile.error = None;
+                }
+                profile::pick()
+            }
+            Message::PicturePicked(Ok(path)) => self.apply_picture(path),
+            Message::PicturePicked(Err(error)) => {
+                if let Some(profile) = &mut self.profile {
+                    profile.manual = true;
+                    profile.error = Some(error);
+                }
+                Task::none()
+            }
+            Message::PictureInputChanged(value) => {
+                if let Some(profile) = &mut self.profile {
+                    profile.path_input = value;
+                }
+                Task::none()
+            }
+            Message::ApplyPictureInput => {
+                let path = self
+                    .profile
+                    .as_ref()
+                    .map(|profile| profile.path_input.trim().to_owned())
+                    .unwrap_or_default();
+                if path.is_empty() {
+                    if let Some(profile) = &mut self.profile {
+                        profile.error = Some("Podaj ścieżkę do zdjęcia.".to_owned());
+                    }
+                    Task::none()
+                } else {
+                    self.apply_picture(path)
+                }
+            }
+            Message::SaveTick => self.save_tick(),
+            _ => Task::none(),
+        }
+    }
+
+    pub fn view(&self, _id: Id) -> Element<'_, Message> {
+        let body: Element<'_, Message> = match self.page {
+            Page::Home => home::view(self),
+            page => pages::placeholder(page, &self.theme),
+        };
+        let layout = row![
+            rail::view(self.page, &self.user, self.avatar.as_ref(), &self.theme),
+            body
+        ]
+        .height(Length::Fill)
+        .width(Length::Fill);
+
+        let mut page = column![
+            container(layout)
+                .padding(design::PAGE_PADDING)
+                .width(Length::Fill)
+                .height(Length::Fill)
+        ]
+        .height(Length::Fill);
+        if let Some(footer) = &self.footer {
+            page = page.push(design::footer(footer, &self.theme));
+        }
+        let card = design::window_card(page, &self.theme);
+        let root: Element<'_, Message> = container(card)
+            .padding(design::WINDOW_MARGIN)
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .into();
+        match &self.profile {
+            Some(state) => stack![
+                root,
+                profile::modal(
+                    state,
+                    &self.user,
+                    &self.home,
+                    self.avatar.as_ref(),
+                    &self.theme
+                )
+            ]
+            .into(),
+            None => root,
+        }
+    }
+
+    fn subscription(&self) -> Subscription<Message> {
+        Subscription::batch([
+            iced::event::listen().filter_map(|event| match event {
+                iced::Event::Keyboard(iced::keyboard::Event::KeyPressed {
+                    key: iced::keyboard::Key::Named(iced::keyboard::key::Named::Escape),
+                    ..
+                }) => Some(Message::Escape),
+                _ => None,
+            }),
+            iced::window::close_events().map(Message::WindowClosed),
+            iced::time::every(save::SAVE_TICK).map(|_| Message::SaveTick),
+        ])
+    }
+
+    /// Escape closes the modal first, then the window.
+    fn escape(&mut self) -> Task<Message> {
+        if self.profile.is_some() {
+            self.profile = None;
+            Task::none()
+        } else {
+            self.close_window()
+        }
+    }
+
+    fn close_window(&self) -> Task<Message> {
+        match self.window {
+            Some(id) => iced::window::close(id),
+            None => iced::exit(),
+        }
+    }
+
+    fn apply_picture(&mut self, source: String) -> Task<Message> {
+        match profile::apply_picture(&source, &self.home) {
+            Ok(()) => {
+                self.avatar = profile::read_face(&self.home);
+                self.profile = None;
+            }
+            Err(error) => {
+                if let Some(profile) = &mut self.profile {
+                    profile.manual = true;
+                    profile.error = Some(error);
+                }
+            }
+        }
+        Task::none()
+    }
+
+    fn save_tick(&mut self) -> Task<Message> {
+        let now = Instant::now();
+        if !save::should_save(now, self.save.last_edit, self.save.dirty) {
+            return Task::none();
+        }
+        let previous = self.footer.clone();
+        match save::save(&self.config, &config::path(), &mut self.save) {
+            Ok(()) => self.footer = None,
+            Err(error) => {
+                self.footer = Some(format!("Nie zapisano configu: {error}"));
+                // Back off before retrying, so a broken path is not hammered.
+                self.save.last_edit = now;
+            }
+        }
+        if self.footer == previous {
+            Task::none()
+        } else {
+            match self.window {
+                Some(id) => Task::done(Message::RedrawWindow(id)),
+                None => Task::none(),
+            }
+        }
+    }
+}
+
+pub fn run(config: Config) -> iced_exwlshell::Result {
+    let boot = config;
+    iced_exwlshell::daemon(
+        move || {
+            let mut settings = Settings::new(boot.clone());
+            let (id, task) = crate::message::open_window();
+            settings.window = Some(id);
+            (settings, task)
+        },
+        crate::message::APP_ID,
+        Settings::update,
+        Settings::view,
+    )
+    .style(
+        |state: &Settings, _theme: &iced::Theme| iced::theme::Style {
+            background_color: iced::Color::TRANSPARENT,
+            text_color: state.theme.palette.fg,
+        },
+    )
+    .subscription(Settings::subscription)
+    .redraw_scope(|message| match message {
+        Message::SaveTick => Scope::None,
+        _ => Scope::All,
+    })
+    .run()
+}

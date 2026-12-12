@@ -1,28 +1,34 @@
 //! TOML configuration: schema, defaults, loading and reload classification.
 
+pub mod appearance;
 pub mod bar;
 pub mod desktops;
 pub mod island;
 pub mod modules;
+pub mod terminal;
 pub mod watch;
 
+pub use appearance::{Appearance, Colors, Components, Cursors, Fonts, Shapes, Windows};
 pub use bar::Bar;
 pub use desktops::{DesktopItem, Desktops};
 pub use island::Island;
 pub use modules::{Audio, Modules, Music, Power, Tray, Weather};
+pub use terminal::{Fastfetch, Shell, Terminal};
 
 use std::path::{Path, PathBuf};
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 /// Root configuration; every section is optional in the file.
-#[derive(Debug, Clone, PartialEq, Deserialize, Default)]
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize, Default)]
 #[serde(default)]
 pub struct Config {
     pub bar: Bar,
     pub island: Island,
     pub desktops: Desktops,
     pub modules: Modules,
+    pub appearance: Appearance,
+    pub terminal: Terminal,
 }
 
 /// Why a config could not be loaded.
@@ -154,6 +160,33 @@ impl Config {
         self.island.width_expanded = old.island.width_expanded;
         self
     }
+
+    /// Clamp every out-of-range value; serialization writes this form.
+    pub fn normalized(&self) -> Self {
+        let mut config = self.clone();
+        let appearance = &mut config.appearance;
+        appearance.fonts.size_percent = appearance.fonts.size_percent.clamp(80, 140);
+        appearance.shapes.corners = clamp_f32(appearance.shapes.corners, 0.5, 2.0, 1.0);
+        appearance.components.slider_thickness =
+            clamp_f32(appearance.components.slider_thickness, 0.5, 2.0, 0.9);
+        appearance.components.progress_thickness =
+            appearance.components.progress_thickness.clamp(1, 12);
+        appearance.cursors.size = appearance.cursors.size.clamp(16, 48);
+        appearance.windows.shadow_intensity = appearance.windows.shadow_intensity.clamp(0, 100);
+        appearance.windows.shell_intensity = appearance.windows.shell_intensity.clamp(0, 100);
+        appearance.windows.shadow_thickness = appearance.windows.shadow_thickness.min(64);
+        appearance.windows.shell_thickness = appearance.windows.shell_thickness.min(64);
+        config
+    }
+}
+
+/// Clamp a finite value into `min..=max`; a non-finite value becomes `fallback`.
+fn clamp_f32(value: f32, min: f32, max: f32, fallback: f32) -> f32 {
+    if value.is_finite() {
+        value.clamp(min, max)
+    } else {
+        fallback
+    }
 }
 
 /// Every geometry field that differs between `old` and `new`, for the reload
@@ -186,3 +219,6 @@ pub fn geometry_changes(old: &Config, new: &Config) -> Vec<&'static str> {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+#[path = "tests_appearance.rs"]
+mod tests_appearance;

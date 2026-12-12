@@ -1,0 +1,137 @@
+//! Theme derivation tests: colors, palette precedence and appearance fields.
+
+use super::*;
+use crate::config::Config;
+
+fn palette_color(value: &str) -> Color {
+    parse_color(value).unwrap()
+}
+
+#[test]
+fn parses_six_and_eight_digit_hex() {
+    let c = parse_color("#1c1c1ecc").unwrap();
+    assert!((c.a - 0.8).abs() < 0.01);
+    assert_eq!(parse_color("#ffffff").unwrap().a, 1.0);
+    assert!(parse_color("red").is_none());
+}
+
+#[test]
+fn parses_short_hex() {
+    assert_eq!(parse_color("#fff"), parse_color("#ffffff"));
+}
+
+#[test]
+fn invalid_color_falls_back_to_default() {
+    let mut config = Config::default();
+    config.bar.background = "not-a-color".to_owned();
+    let theme = Theme::from_config(&config);
+    assert_eq!(theme.palette.bg, parse_color("#1c1c1ecc").unwrap());
+}
+
+#[test]
+fn ring_metrics_scale_with_the_font_and_clamp() {
+    let mut config = Config::default();
+    let theme = Theme::from_config(&config);
+    assert!((theme.metrics.ring_size - 78.0).abs() < 0.01);
+    assert!((theme.metrics.ring_stroke - 7.15).abs() < 0.01);
+    config.bar.font_size = 100.0;
+    let theme = Theme::from_config(&config);
+    assert_eq!(theme.metrics.ring_size, 96.0);
+    assert_eq!(theme.metrics.ring_stroke, 10.0);
+}
+
+#[test]
+fn non_finite_font_size_falls_back_to_the_default() {
+    let default = Bar::default().font_size;
+    for font_size in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
+        let mut config = Config::default();
+        config.bar.font_size = font_size;
+        let theme = Theme::from_config(&config);
+        assert_eq!(theme.text.size, default);
+        assert!((theme.metrics.ring_size - 78.0).abs() < 0.01);
+        assert!((theme.metrics.ring_stroke - 7.15).abs() < 0.01);
+    }
+}
+
+#[test]
+fn a_named_palette_wins_over_the_bar_colors() {
+    let mut config = Config::default();
+    config.bar.accent = "#ff0000".to_owned();
+    config.appearance.colors.palette = "navy".to_owned();
+    let theme = Theme::from_config(&config);
+    assert_eq!(theme.palette.accent, palette_color("#6f8cff"));
+    assert_eq!(theme.palette.bg, palette_color("#10141fdd"));
+}
+
+#[test]
+fn gray_keeps_the_bar_colors() {
+    let mut config = Config::default();
+    config.bar.accent = "#ff0000".to_owned();
+    let theme = Theme::from_config(&config);
+    assert_eq!(theme.palette.accent, palette_color("#ff0000"));
+}
+
+#[test]
+fn dynamic_without_a_resolvable_wallpaper_falls_back_to_gray() {
+    let mut config = Config::default();
+    config.bar.accent = "#ff0000".to_owned();
+    config.appearance.colors.palette = "dynamic".to_owned();
+    config.appearance.colors.wallpaper = "/nonexistent/wallpaper.png".to_owned();
+    let theme = Theme::from_config(&config);
+    assert_eq!(theme.palette.accent, palette_color("#ff0000"));
+}
+
+#[test]
+fn an_unknown_palette_keeps_the_bar_colors() {
+    let mut config = Config::default();
+    config.bar.accent = "#ff0000".to_owned();
+    config.appearance.colors.palette = "no-such-palette".to_owned();
+    let theme = Theme::from_config(&config);
+    assert_eq!(theme.palette.accent, palette_color("#ff0000"));
+}
+
+#[test]
+fn appearance_fields_reach_the_theme() {
+    let mut config = Config::default();
+    config.appearance.fonts.size_percent = 120;
+    config.appearance.fonts.titles = "Fira Sans".to_owned();
+    config.appearance.fonts.monospace = "Iosevka".to_owned();
+    config.appearance.shapes.shape = "cookie6".to_owned();
+    config.appearance.shapes.corners = 1.5;
+    config.appearance.components.slider_thickness = 1.4;
+    config.appearance.components.wavy_progress = false;
+    config.appearance.components.progress_thickness = 7;
+    config.appearance.windows.border = 2;
+    config.appearance.windows.corner_radius = 22;
+    config.appearance.windows.shadow_intensity = 30;
+
+    let theme = Theme::from_config(&config);
+    assert_eq!(theme.fonts.scale, 1.2);
+    assert_eq!(theme.fonts.titles, "Fira Sans");
+    assert_eq!(theme.fonts.monospace, "Iosevka");
+    assert_eq!(theme.shape, "cookie6");
+    assert_eq!(theme.corners, 1.5);
+    assert_eq!(theme.slider_thickness, 1.4);
+    assert!(!theme.wavy_progress);
+    assert_eq!(theme.progress_thickness, 7.0);
+    assert_eq!(theme.window_style.border, 2.0);
+    assert_eq!(theme.window_style.corner_radius, 22.0);
+    assert_eq!(theme.window_style.shadow_intensity, 30.0);
+}
+
+#[test]
+fn appearance_values_are_clamped_in_the_theme_too() {
+    let mut config = Config::default();
+    config.appearance.fonts.size_percent = 500;
+    config.appearance.shapes.corners = 0.1;
+    config.appearance.components.slider_thickness = 9.0;
+    config.appearance.components.progress_thickness = 0;
+    config.appearance.windows.shadow_intensity = -40;
+
+    let theme = Theme::from_config(&config);
+    assert_eq!(theme.fonts.scale, 1.4);
+    assert_eq!(theme.corners, 0.5);
+    assert_eq!(theme.slider_thickness, 2.0);
+    assert_eq!(theme.progress_thickness, 1.0);
+    assert_eq!(theme.window_style.shadow_intensity, 0.0);
+}

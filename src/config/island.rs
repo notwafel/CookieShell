@@ -1,9 +1,9 @@
 //! `[island]` section: collapsed/expanded island sizes and visible tabs.
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 /// Dynamic island geometry and tab visibility.
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
 #[serde(default)]
 pub struct Island {
     pub width_collapsed: u32,

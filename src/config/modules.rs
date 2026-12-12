@@ -1,9 +1,9 @@
 //! `[modules.*]` sections: weather, music, tray, audio, power.
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 /// Optional modules and their settings.
-#[derive(Debug, Clone, PartialEq, Deserialize, Default)]
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize, Default)]
 #[serde(default)]
 pub struct Modules {
     pub weather: Weather,
@@ -14,7 +14,7 @@ pub struct Modules {
 }
 
 /// Weather source and coordinates.
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
 #[serde(default)]
 pub struct Weather {
     pub provider: String,
@@ -35,7 +35,7 @@ impl Default for Weather {
 }
 
 /// Music player and lyrics settings.
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
 #[serde(default)]
 pub struct Music {
     pub lyrics: bool,
@@ -54,7 +54,7 @@ impl Default for Music {
 }
 
 /// Status notifier host mode and icon limit.
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
 #[serde(default)]
 pub struct Tray {
     pub mode: String,
@@ -71,7 +71,7 @@ impl Default for Tray {
 }
 
 /// Volume scroll step in percent.
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
 #[serde(default)]
 pub struct Audio {
     pub step: u8,
@@ -84,7 +84,7 @@ impl Default for Audio {
 }
 
 /// Destructive actions that require a second click.
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
 #[serde(default)]
 pub struct Power {
     pub confirm: Vec<String>,

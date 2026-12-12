@@ -1,9 +1,9 @@
 //! `[bar]` section: bar geometry, font and palette colors.
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 /// Top bar. Colors are hex strings parsed by [`crate::theme`].
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
 #[serde(default)]
 pub struct Bar {
     pub output: String,
