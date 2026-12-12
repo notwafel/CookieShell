@@ -347,7 +347,7 @@ TOML
 fi
 
 if [ "$do_driftwm" -eq 1 ]; then
-    if ! driftwm_apply "$driftwm_config" "$dest" "$dry_run"; then
+    if ! driftwm_apply "$driftwm_config" "$dest" "$dest_settings" "$dry_run"; then
         warn "driftwm config not updated; add the autostart and keybinding manually"
     fi
     say "if your driftwm version uses different key names, remove the marked"
@@ -357,7 +357,7 @@ else
     say "driftwm config not edited (--no-driftwm). Add:"
     say "  autostart = [\"$dest\"]"
     say "  $KEYBIND_SECTION"
-    say "  $KEYBIND_LINE"
+    say "  \"mod+s\" = \"spawn $dest_settings\""
 fi
 
 if [ "$dry_run" -eq 1 ]; then

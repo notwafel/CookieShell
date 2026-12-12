@@ -10,10 +10,17 @@
 KEYBIND_START='# >>> cookieshell keybind >>>'
 KEYBIND_END='# <<< cookieshell keybind <<<'
 KEYBIND_SECTION='[keybindings]'
-KEYBIND_LINE='"mod+s" = "spawn cookieshell-settings"'
+LEGACY_START='# >>> cookieshell >>>'
+LEGACY_END='# <<< cookieshell <<<'
+LEGACY_KEYBIND='"mod+s" = "spawn cookieshell-settings"'
 
 _dw_say() { printf '%s\n' "$*"; }
 _dw_warn() { printf 'warning: %s\n' "$*" >&2; }
+
+# Absolute path to the settings binary, so the keybinding needs no PATH.
+_dw_keybind_line() {
+    printf '"mod+s" = "spawn %s"\n' "$1"
+}
 
 # True when the file parses as TOML. No python3 means no check (exit 0).
 driftwm_toml_ok() {
@@ -217,10 +224,11 @@ _dw_remove_keybind() {
 # marked section when the file has none.
 _dw_insert_keybind() {
     local file="$1"
+    local line="$2"
     local tmp="$file.tmp.$$"
     if _dw_has "$file" "$KEYBIND_SECTION"; then
         awk -v section="$KEYBIND_SECTION" \
-            -v s="$KEYBIND_START" -v l="$KEYBIND_LINE" -v e="$KEYBIND_END" '
+            -v s="$KEYBIND_START" -v l="$line" -v e="$KEYBIND_END" '
             { print }
             !done && $0 == section {
                 print s
@@ -233,21 +241,51 @@ _dw_insert_keybind() {
         rm -f "$tmp"
     else
         printf '\n%s\n%s\n%s\n%s\n' \
-            "$KEYBIND_START" "$KEYBIND_SECTION" "$KEYBIND_LINE" "$KEYBIND_END" >> "$file"
+            "$KEYBIND_START" "$KEYBIND_SECTION" "$line" "$KEYBIND_END" >> "$file"
     fi
 }
 
-# Add the autostart entry and keybinding when missing. Returns non-zero when a
-# failed edit could not be rolled back cleanly.
+# True when the file still has an entry written by an older installer:
+# the `exec-once` autostart block or the PATH-dependent keybinding.
+_dw_has_legacy() {
+    local file="$1"
+    _dw_has "$file" "$LEGACY_START" && return 0
+    _dw_has "$file" "$LEGACY_KEYBIND" && return 0
+    grep -Eq '^[[:space:]]*exec-once[[:space:]]*=.*cookieshell' "$file" 2>/dev/null
+}
+
+# Drop the old exec-once block and the old PATH-dependent keybinding line.
+_dw_remove_legacy() {
+    local file="$1"
+    local tmp="$file.tmp.$$"
+    awk -v ls="$LEGACY_START" -v le="$LEGACY_END" -v old="$LEGACY_KEYBIND" '
+        $0 == ls { skip = 1; next }
+        $0 == le { skip = 0; next }
+        skip     { next }
+        $0 ~ /^[[:space:]]*exec-once[[:space:]]*=.*cookieshell/ { next }
+        $0 == old { next }
+        { print }
+    ' "$file" > "$tmp"
+    cat "$tmp" > "$file"
+    rm -f "$tmp"
+}
+
+# Add the autostart entry and keybinding when missing, migrating entries left
+# by older installers. Returns non-zero when an edit could not be rolled back.
 driftwm_apply() {
     local file="$1"
     local dest="$2"
-    local dry="${3:-0}"
+    local settings="$3"
+    local dry="${4:-0}"
+    local keybind
     local created=0
+    local legacy=0
     local need_autostart
     local need_keybind
     local state
     local backup
+
+    keybind="$(_dw_keybind_line "$settings")"
 
     if [ ! -e "$file" ]; then
         if [ "$dry" -eq 1 ]; then
@@ -265,6 +303,10 @@ driftwm_apply() {
         return 1
     fi
 
+    if _dw_has_legacy "$file"; then
+        legacy=1
+    fi
+
     need_autostart=1
     if state="$(_dw_autostart "$file" check "$dest" 2>/dev/null)"; then
         [ "$state" = "present" ] && need_autostart=0
@@ -274,24 +316,30 @@ driftwm_apply() {
     fi
 
     need_keybind=1
-    if _dw_has "$file" "$KEYBIND_LINE"; then
+    if _dw_has "$file" "$keybind"; then
         need_keybind=0
+    elif _dw_has "$file" "$LEGACY_KEYBIND"; then
+        # Removed and re-added below with the absolute settings path.
+        need_keybind=1
     elif _dw_has_key "$file" '"mod\+s"'; then
         _dw_warn "$file already binds mod+s; not overwriting it"
         need_keybind=0
     fi
 
-    if [ "$need_autostart" -eq 0 ] && [ "$need_keybind" -eq 0 ]; then
+    if [ "$legacy" -eq 0 ] && [ "$need_autostart" -eq 0 ] && [ "$need_keybind" -eq 0 ]; then
         _dw_say "already configured: $file"
         return 0
     fi
 
     if [ "$dry" -eq 1 ]; then
+        if [ "$legacy" -eq 1 ]; then
+            _dw_say "would remove the old exec-once entry from $file"
+        fi
         if [ "$need_autostart" -eq 1 ]; then
             _dw_say "would add the autostart entry to $file"
         fi
         if [ "$need_keybind" -eq 1 ]; then
-            _dw_say "would add $KEYBIND_LINE to $file"
+            _dw_say "would add $keybind to $file"
         fi
         return 0
     fi
@@ -299,6 +347,11 @@ driftwm_apply() {
     if [ "$created" -eq 0 ]; then
         backup="$(driftwm_backup "$file")"
         _dw_say "backed up $file -> $backup"
+    fi
+
+    if [ "$legacy" -eq 1 ]; then
+        _dw_remove_legacy "$file"
+        _dw_say "removed the old cookieshell entries from $file"
     fi
 
     if [ "$need_autostart" -eq 1 ]; then
@@ -314,8 +367,8 @@ driftwm_apply() {
 
     if [ "$need_keybind" -eq 1 ]; then
         _dw_remove_keybind "$file"
-        _dw_insert_keybind "$file"
-        _dw_say "added $KEYBIND_LINE to $file"
+        _dw_insert_keybind "$file" "$keybind"
+        _dw_say "added $keybind to $file"
     fi
 
     if ! driftwm_toml_ok "$file"; then
@@ -345,7 +398,8 @@ driftwm_remove() {
     if command -v python3 >/dev/null 2>&1; then
         state="$(_dw_autostart "$file" check "$dest" 2>/dev/null || true)"
     fi
-    if [ "$state" != "present" ] && ! _dw_has "$file" "$KEYBIND_START"; then
+    if [ "$state" != "present" ] && ! _dw_has "$file" "$KEYBIND_START" &&
+        ! _dw_has_legacy "$file"; then
         return 0
     fi
     if [ "$state" != "present" ] && _dw_has_key "$file" 'autostart'; then
@@ -358,6 +412,11 @@ driftwm_remove() {
 
     backup="$(driftwm_backup "$file")"
     _dw_say "backed up $file -> $backup"
+
+    if _dw_has_legacy "$file"; then
+        _dw_remove_legacy "$file"
+        _dw_say "removed the old cookieshell entries from $file"
+    fi
 
     if [ "$state" = "present" ]; then
         if _dw_autostart "$file" remove "$dest" >/dev/null; then

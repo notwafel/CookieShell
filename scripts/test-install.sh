@@ -44,19 +44,21 @@ check_absent() {
 . "$root/scripts/deps.sh"
 
 dest="/opt/bin/cookieshell"
+settings="/opt/bin/cookieshell-settings"
+keybind='"mod+s" = "spawn /opt/bin/cookieshell-settings"'
 
 # --- driftwm.sh: create, idempotency, preservation -------------------------
 
 dw="$tmp/new.toml"
-driftwm_apply "$dw" "$dest" 0 >/dev/null
+driftwm_apply "$dw" "$dest" "$settings" 0 >/dev/null
 check_count "creates the autostart entry" 1 "autostart = [\"$dest\"]" "$dw"
-check_count "creates the keybinding line" 1 "$KEYBIND_LINE" "$dw"
+check_count "creates the keybinding line" 1 "$keybind" "$dw"
 check_count "creates the keybindings section" 1 "$KEYBIND_SECTION" "$dw"
 check "the created file is valid TOML" driftwm_toml_ok "$dw"
 
-driftwm_apply "$dw" "$dest" 0 >/dev/null
+driftwm_apply "$dw" "$dest" "$settings" 0 >/dev/null
 check_count "rerun keeps one autostart entry" 1 "autostart = [\"$dest\"]" "$dw"
-check_count "rerun keeps one keybinding line" 1 "$KEYBIND_LINE" "$dw"
+check_count "rerun keeps one keybinding line" 1 "$keybind" "$dw"
 if compgen -G "$dw.bak-*" >/dev/null; then
     bad "rerun creates no backup"
 else
@@ -65,7 +67,7 @@ fi
 
 dw2="$tmp/existing.toml"
 printf 'autostart = ["waybar"]\n\n[keybindings]\n"mod+q" = "quit"\n\n[bar]\nheight = 30\n' >"$dw2"
-driftwm_apply "$dw2" "$dest" 0 >/dev/null
+driftwm_apply "$dw2" "$dest" "$settings" 0 >/dev/null
 check_count "existing section is reused" 1 "$KEYBIND_SECTION" "$dw2"
 check "existing keybinding is kept" grep -Fqx -- '"mod+q" = "quit"' "$dw2"
 check "existing section is kept" grep -Fqx -- 'height = 30' "$dw2"
@@ -73,7 +75,7 @@ check "the existing autostart is kept" grep -Fq -- '"waybar"' "$dw2"
 check "the new autostart is added to the array" grep -Fq -- "\"$dest\"" "$dw2"
 check_count "the autostart key is not duplicated" 1 "autostart = [\"waybar\", \"$dest\"]" "$dw2"
 check "the file is still valid TOML" driftwm_toml_ok "$dw2"
-if awk -v l="$KEYBIND_LINE" '
+if awk -v l="$keybind" '
     /^\[keybindings\]$/ { header = NR }
     $0 == l { line = NR }
     END { exit !(header && line > header) }
@@ -85,20 +87,20 @@ fi
 
 dw2b="$tmp/multiline.toml"
 printf 'autostart = [\n  "waybar",\n]\n' >"$dw2b"
-driftwm_apply "$dw2b" "$dest" 0 >/dev/null
+driftwm_apply "$dw2b" "$dest" "$settings" 0 >/dev/null
 check "a multi-line array keeps its entries" grep -Fq -- '"waybar"' "$dw2b"
 check "a multi-line array gets the new entry" grep -Fq -- "\"$dest\"" "$dw2b"
 check "a multi-line array stays valid" driftwm_toml_ok "$dw2b"
 
 dw2c="$tmp/empty-array.toml"
 printf 'autostart = []\n' >"$dw2c"
-driftwm_apply "$dw2c" "$dest" 0 >/dev/null
+driftwm_apply "$dw2c" "$dest" "$settings" 0 >/dev/null
 check_count "an empty array is filled" 1 "autostart = [\"$dest\"]" "$dw2c"
 check "the filled array is valid" driftwm_toml_ok "$dw2c"
 
 dw3="$tmp/no-newline.toml"
 printf '[bar]\nheight = 30' >"$dw3"
-driftwm_apply "$dw3" "$dest" 0 >/dev/null
+driftwm_apply "$dw3" "$dest" "$settings" 0 >/dev/null
 check "a file without a trailing newline stays valid" driftwm_toml_ok "$dw3"
 check "the last line is preserved" grep -Fqx -- 'height = 30' "$dw3"
 if awk -v m="autostart = [\"$dest\"]" '
@@ -113,23 +115,23 @@ fi
 
 dw3c="$tmp/existing-mod-s.toml"
 printf '[keybindings]\n"mod+s" = "spawn other"\n' >"$dw3c"
-driftwm_apply "$dw3c" "$dest" 0 >/dev/null 2>&1
+driftwm_apply "$dw3c" "$dest" "$settings" 0 >/dev/null 2>&1
 check "an existing mod+s is kept" grep -Fqx -- '"mod+s" = "spawn other"' "$dw3c"
 check "an existing mod+s is not overwritten" bash -c \
-    "[ \"\$(grep -Fxc -- '$KEYBIND_LINE' '$dw3c')\" -eq 0 ]"
+    "[ \"\$(grep -Fxc -- '$keybind' '$dw3c')\" -eq 0 ]"
 check "the autostart is still added" grep -Fqx -- "autostart = [\"$dest\"]" "$dw3c"
 
 dw4="$tmp/dry.toml"
 printf '[bar]\nheight = 30\n' >"$dw4"
 cp "$dw4" "$tmp/dry.before"
-driftwm_apply "$dw4" "$dest" 1 >/dev/null
+driftwm_apply "$dw4" "$dest" "$settings" 1 >/dev/null
 check "dry-run changes nothing" cmp -s "$dw4" "$tmp/dry.before"
 
 if python3 -c 'import tomllib' >/dev/null 2>&1 || python3 -c 'import tomli' >/dev/null 2>&1; then
     dw5="$tmp/invalid.toml"
     printf '[bar\nheight = 30\n' >"$dw5"
     cp "$dw5" "$tmp/invalid.before"
-    if driftwm_apply "$dw5" "$dest" 0 >/dev/null 2>&1; then
+    if driftwm_apply "$dw5" "$dest" "$settings" 0 >/dev/null 2>&1; then
         bad "an invalid file is refused"
     else
         ok "an invalid file is refused"
@@ -143,26 +145,42 @@ dw6="$tmp/target.toml"
 dw6link="$tmp/link.toml"
 printf '[bar]\nheight = 30\n' >"$dw6"
 ln -s "$dw6" "$dw6link"
-driftwm_apply "$dw6link" "$dest" 0 >/dev/null
+driftwm_apply "$dw6link" "$dest" "$settings" 0 >/dev/null
 if [ -L "$dw6link" ]; then ok "a symlinked config stays a symlink"; else bad "a symlinked config stays a symlink"; fi
 check "the symlink target gets the entries" grep -Fqx -- "autostart = [\"$dest\"]" "$dw6"
 
 dw7="$tmp/remove-new.toml"
-driftwm_apply "$dw7" "$dest" 0 >/dev/null
+driftwm_apply "$dw7" "$dest" "$settings" 0 >/dev/null
 driftwm_remove "$dw7" "$dest" 0 >/dev/null
-check "remove drops our keybinding line" bash -c "! grep -Fqx -- '$KEYBIND_LINE' '$dw7'"
+check "remove drops our keybinding line" bash -c "! grep -Fqx -- '$keybind' '$dw7'"
 check "remove drops our section when we added it" bash -c "! grep -Fqx -- '$KEYBIND_SECTION' '$dw7'"
 check "remove drops our autostart entry" bash -c "! grep -Fq -- '\"$dest\"' '$dw7'"
 check "the removed file is valid" driftwm_toml_ok "$dw7"
 
 dw8="$tmp/remove-existing.toml"
 printf 'autostart = ["waybar"]\n\n[keybindings]\n"mod+q" = "quit"\n' >"$dw8"
-driftwm_apply "$dw8" "$dest" 0 >/dev/null
+driftwm_apply "$dw8" "$dest" "$settings" 0 >/dev/null
 driftwm_remove "$dw8" "$dest" 0 >/dev/null
 check "remove keeps the user keybinding" grep -Fqx -- '"mod+q" = "quit"' "$dw8"
 check "remove keeps the user section" grep -Fqx -- "$KEYBIND_SECTION" "$dw8"
 check "remove keeps the user autostart" grep -Fqx -- 'autostart = ["waybar"]' "$dw8"
 check "remove keeps the file valid" driftwm_toml_ok "$dw8"
+
+dw9="$tmp/legacy.toml"
+printf '# >>> cookieshell >>>\nexec-once = "/home/user/.local/bin/cookieshell"\n# <<< cookieshell <<<\n\n[keybindings]\n"mod+s" = "spawn cookieshell-settings"\n' >"$dw9"
+driftwm_apply "$dw9" "$dest" "$settings" 0 >/dev/null
+check "the old exec-once entry is removed" bash -c "! grep -Fq -- 'exec-once' '$dw9'"
+check "the old marker block is removed" bash -c "! grep -Fqx -- '$LEGACY_START' '$dw9'"
+check "the new autostart is added" grep -Fqx -- "autostart = [\"$dest\"]" "$dw9"
+check "the old keybinding is replaced" grep -Fqx -- "$keybind" "$dw9"
+check "the migrated file is valid" driftwm_toml_ok "$dw9"
+
+dw10="$tmp/legacy-remove.toml"
+printf '# >>> cookieshell >>>\nexec-once = "/home/user/.local/bin/cookieshell"\n# <<< cookieshell <<<\n\n[keybindings]\n"mod+s" = "spawn cookieshell-settings"\n' >"$dw10"
+driftwm_remove "$dw10" "$dest" 0 >/dev/null
+check "remove cleans a legacy exec-once entry" bash -c "! grep -Fq -- 'exec-once' '$dw10'"
+check "remove cleans a legacy keybinding" bash -c "! grep -Fq -- 'cookieshell-settings' '$dw10'"
+check "the cleaned legacy file is valid" driftwm_toml_ok "$dw10"
 
 # --- deps.sh: driftwm install planning -------------------------------------
 
@@ -250,12 +268,12 @@ check "writes the cookieshell config" test -f "$home/.config/cookieshell/config.
 dw_cfg="$home/.config/driftwm/config.toml"
 check "writes the driftwm config" test -f "$dw_cfg"
 check "adds the autostart" grep -Fqx -- "autostart = [\"$tmp/prefix/bin/cookieshell\"]" "$dw_cfg"
-check "adds the keybinding" grep -Fqx -- "$KEYBIND_LINE" "$dw_cfg"
+check "adds the keybinding" grep -Fqx -- "\"mod+s\" = \"spawn $tmp/prefix/bin/cookieshell-settings\"" "$dw_cfg"
 check "the driftwm config is valid" driftwm_toml_ok "$dw_cfg"
 
 install_cmd "$home" >"$tmp/install2.log" 2>&1 || bad "second install completes"
 check_count "second install adds no duplicate entry" 1 "autostart = [\"$tmp/prefix/bin/cookieshell\"]" "$dw_cfg"
-check_count "second install adds no duplicate keybinding" 1 "$KEYBIND_LINE" "$dw_cfg"
+check_count "second install adds no duplicate keybinding" 1 "\"mod+s\" = \"spawn $tmp/prefix/bin/cookieshell-settings\"" "$dw_cfg"
 
 home2="$tmp/home2"
 mkdir -p "$home2/.config/driftwm"
@@ -288,7 +306,7 @@ else
 fi
 check_absent "uninstall removes cookieshell" "$tmp/prefix/bin/cookieshell"
 check_absent "uninstall removes cookieshell-settings" "$tmp/prefix/bin/cookieshell-settings"
-if grep -Fqx -- "$KEYBIND_LINE" "$dw_cfg" 2>/dev/null; then
+if grep -Fqx -- "\"mod+s\" = \"spawn $tmp/prefix/bin/cookieshell-settings\"" "$dw_cfg" 2>/dev/null; then
     bad "uninstall removes our keybinding"
 else
     ok "uninstall removes our keybinding"

@@ -33,11 +33,11 @@ autostart = ["/home/your-user/.local/bin/cookieshell"]
 
 # >>> cookieshell keybind >>>
 [keybindings]
-"mod+s" = "spawn cookieshell-settings"
+"mod+s" = "spawn /home/your-user/.local/bin/cookieshell-settings"
 # <<< cookieshell keybind <<<
 ```
 
-If the `autostart` array already exists, add the path to it; if `[keybindings]` already exists, add only the `"mod+s"` line.
+If the `autostart` array already exists, add the path to it; if `[keybindings]` already exists, add only the `"mod+s"` line. Both use absolute paths, so `~/.local/bin` does not need to be on `PATH`.
 
 You can also start the shell from a terminal inside a Wayland session:
 
@@ -213,10 +213,10 @@ The separate `cookieshell-settings` app (the second binary in this repo) edits `
 
 ```toml
 [keybindings]
-"mod+s" = "spawn cookieshell-settings"
+"mod+s" = "spawn /home/your-user/.local/bin/cookieshell-settings"
 ```
 
-If the `[keybindings]` section already exists, add only the `"mod+s" = "spawn cookieshell-settings"` line. Section and key names depend on the driftwm version — check them before pasting.
+If the `[keybindings]` section already exists, add only the `"mod+s"` line with the absolute path to `cookieshell-settings`. Section and key names depend on the driftwm version — check them before pasting.
 
 The app writes **the same** file the shell reads: atomically (temp + rename) 400 ms after the last change. `config.toml.bak` is created on the first save in a session, only when it does not exist yet, and is never overwritten — the hand-written original survives. The shell reloads changes live. Comments in `config.toml` are **not preserved** when the app saves — after the first save the file contains only known keys.
 
@@ -247,7 +247,7 @@ The shell does not grab global shortcuts. Switching desktops and toggling the pa
 "mod+space" = "spawn cookieshell msg toggle-island"
 ```
 
-Section and key names depend on the driftwm version — check your version's documentation before pasting.
+Section and key names depend on the driftwm version — check your version's documentation before pasting. The examples assume `cookieshell` is on `PATH`; otherwise use the absolute path (for example `/home/your-user/.local/bin/cookieshell`).
 
 Note: driftwm binds `mod+1..4` to bookmarks by default. CookieShell does not override them — change the bindings yourself if you want them to switch desktops.
 
