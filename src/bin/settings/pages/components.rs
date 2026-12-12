@@ -198,7 +198,6 @@ fn sliders<'a>(state: &'a Settings) -> Element<'a, Message> {
             0.05,
             thickness,
             Message::SliderThickness,
-            Message::CommitSliderThickness,
             theme,
         ))
         .width(220),
@@ -216,7 +215,6 @@ fn sliders<'a>(state: &'a Settings) -> Element<'a, Message> {
             1.0,
             thickness,
             |_| Message::Noop,
-            Message::Noop,
             theme,
         ))
         .width(Length::Fill),

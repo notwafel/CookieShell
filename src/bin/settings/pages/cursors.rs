@@ -66,7 +66,6 @@ fn size_card<'a>(state: &'a Settings) -> Element<'a, Message> {
             1.0,
             state.config.appearance.components.slider_thickness,
             Message::CursorSize,
-            Message::CommitCursorSize,
             theme,
         ))
         .width(240),

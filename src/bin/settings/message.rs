@@ -57,28 +57,20 @@ pub enum Message {
     FontsLoaded,
     /// Choose a shape by library name.
     ShapeSelected(String),
-    /// Live corner multiplier while the slider moves; saved by `CommitCorners`.
+    /// Corner multiplier; saved as it changes.
     CornersChanged(f32),
-    /// Persist the corner multiplier after the slider release.
-    CommitCorners,
     ResetShapes,
     /// Flip the Icons-in-switches switch.
     ComponentsToggle(ComponentToggle),
-    /// Live slider thickness while the slider moves; saved by `CommitSliderThickness`.
+    /// Slider thickness; saved as it changes.
     SliderThickness(f32),
-    /// Persist the slider thickness after the slider release.
-    CommitSliderThickness,
     /// Toggle the wavy progress preview.
     WavyProgress(bool),
-    /// Live progress thickness while the slider moves; saved by `CommitProgressThickness`.
+    /// Progress thickness; saved as it changes.
     ProgressThickness(f32),
-    /// Persist the progress thickness after the slider release.
-    CommitProgressThickness,
     ResetComponents,
-    /// Live cursor size while the slider moves; saved by `CommitCursorSize`.
+    /// Cursor size; saved and written to the env as it changes.
     CursorSize(f32),
-    /// Persist the cursor size and rewrite the env file.
-    CommitCursorSize,
     /// Choose a cursor theme by directory name; empty keeps the system default.
     CursorThemeSelected(String),
     ResetCursors,

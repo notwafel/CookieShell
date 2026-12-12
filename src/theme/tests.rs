@@ -163,6 +163,13 @@ fn appearance_fields_reach_the_theme() {
 }
 
 #[test]
+fn an_unknown_shape_name_falls_back_to_the_flower() {
+    let mut config = Config::default();
+    config.appearance.shapes.shape = "no-such-shape".to_owned();
+    assert_eq!(Theme::from_config(&config).shape, shape::Shape::Flower);
+}
+
+#[test]
 fn text_size_scales_with_size_percent_and_clamps() {
     let mut config = Config::default();
     for (percent, expected) in [(80, 8.0), (100, 10.0), (140, 14.0)] {

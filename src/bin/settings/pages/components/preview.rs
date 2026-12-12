@@ -79,7 +79,6 @@ pub(super) fn progress<'a>(state: &'a Settings) -> Element<'a, Message> {
             1.0,
             components.slider_thickness,
             Message::ProgressThickness,
-            Message::CommitProgressThickness,
             theme,
         ))
         .width(220),

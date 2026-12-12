@@ -98,6 +98,34 @@ fn every_outline_fits_inside_the_canvas_with_a_margin() {
 }
 
 #[test]
+fn pixel_shapes_sit_on_the_six_by_six_grid() {
+    let size = 100.0;
+    let step = (size / 2.0 - 2.0) / 3.0;
+    for shape in [Shape::PixelCircle, Shape::PixelTriangle] {
+        for point in shape.points(size) {
+            let x = (point.x - size / 2.0) / step;
+            let y = (point.y - size / 2.0) / step;
+            assert!(
+                (x - x.round()).abs() < 0.001 && (y - y.round()).abs() < 0.001,
+                "{} leaves the grid at {point:?}",
+                shape.name()
+            );
+        }
+    }
+}
+
+#[test]
+fn pixel_shapes_do_not_retrace_segments() {
+    for shape in [Shape::PixelCircle, Shape::PixelTriangle] {
+        let points = shape.points(100.0);
+        for window in points.windows(3) {
+            assert_ne!(window[0], window[1], "{} repeats a point", shape.name());
+            assert_ne!(window[0], window[2], "{} retraces", shape.name());
+        }
+    }
+}
+
+#[test]
 fn lobes_eight_has_eight_maxima() {
     assert_eq!(maxima(&lobes(8, 0.10)), 8);
 }

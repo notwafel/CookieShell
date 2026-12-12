@@ -3,25 +3,16 @@
 use cookieshell::config::Cursors as ConfigCursors;
 
 use super::Settings;
-use crate::cursors::{self, DEFAULT_SIZE};
+use crate::cursors;
 
 impl Settings {
-    /// Live size preview: clamp the config but do not save.
+    /// Live size change: clamp, rewrite the env and save.
     pub(crate) fn preview_cursor_size(&mut self, value: f32) {
         let size = cursors::clamp_size(value);
         if self.config.appearance.cursors.size == size {
             return;
         }
         self.config.appearance.cursors.size = size;
-    }
-
-    /// Persist the previewed size and rewrite the env file.
-    pub(crate) fn commit_cursor_size(&mut self) {
-        let size = self.config.appearance.cursors.size;
-        if size == self.committed_cursor_size {
-            return;
-        }
-        self.committed_cursor_size = size;
         self.apply_cursors();
         self.mark_dirty();
     }
@@ -41,7 +32,6 @@ impl Settings {
             return;
         }
         self.config.appearance.cursors = defaults;
-        self.committed_cursor_size = DEFAULT_SIZE;
         self.apply_cursors();
         self.mark_dirty();
     }

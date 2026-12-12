@@ -10,6 +10,7 @@ use crate::design;
 use crate::message::Message;
 use crate::pages::Page;
 use crate::profile;
+use crate::widgets;
 
 const HOME: &[u8] = include_bytes!("../../../assets/icons/home.svg");
 const APPEARANCE: &[u8] = include_bytes!("../../../assets/icons/appearance.svg");
@@ -52,11 +53,8 @@ fn avatar<'a>(
 ) -> Element<'a, Message> {
     let size = 44.0;
     let content = 34.0;
-    let background = crate::pages::shapes::shape_view(
-        theme.shape,
-        size,
-        design::alpha(theme.palette.accent, 0.18),
-    );
+    let background =
+        widgets::shape_view(theme.shape, size, design::alpha(theme.palette.accent, 0.32));
     let face: Element<'a, Message> = match handle {
         Some(handle) => image(handle.clone())
             .width(content)

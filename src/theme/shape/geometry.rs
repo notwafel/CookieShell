@@ -147,38 +147,50 @@ fn bezier(start: Point, first: Point, second: Point, end: Point, steps: usize) -
         .collect()
 }
 
-fn snap(points: Unit, steps: usize) -> Unit {
-    let grid = steps as f32;
-    let snap = |value: f32| ((value + 1.0) * 0.5 * grid).round() / grid * 2.0 - 1.0;
-    let mut snapped = Unit::new();
-    for point in points {
-        let point = Point::new(snap(point.x), snap(point.y));
-        if snapped.last() != Some(&point) {
-            snapped.push(point);
+/// Trace the outer edge of a row-convex 6×6 bitmap clockwise.
+fn staircase(left: &[f32], right: &[f32]) -> Unit {
+    let rows = left.len().min(right.len());
+    if rows == 0 {
+        return Unit::new();
+    }
+    let cell = 2.0 / rows as f32;
+    let x = |column: f32| -1.0 + column * cell;
+    let y = |row: f32| -1.0 + row * cell;
+    let mut points = vec![Point::new(x(left[0]), y(0.0))];
+    points.push(Point::new(x(right[0]), y(0.0)));
+    for row in 0..rows {
+        let bottom = y(row as f32 + 1.0);
+        points.push(Point::new(x(right[row]), bottom));
+        if row + 1 < rows && right[row + 1] != right[row] {
+            points.push(Point::new(x(right[row + 1]), bottom));
         }
     }
-    snapped
+    points.push(Point::new(x(left[rows - 1]), y(rows as f32)));
+    for row in (0..rows).rev() {
+        let top = y(row as f32);
+        points.push(Point::new(x(left[row]), top));
+        if row > 0 && left[row - 1] != left[row] {
+            points.push(Point::new(x(left[row - 1]), top));
+        }
+    }
+    if points.last() == points.first() {
+        points.pop();
+    }
+    points
+}
+
+fn pixel_circle() -> Unit {
+    staircase(
+        &[2.0, 1.0, 0.0, 0.0, 1.0, 2.0],
+        &[4.0, 5.0, 6.0, 6.0, 5.0, 4.0],
+    )
 }
 
 fn pixel_triangle() -> Unit {
-    let vertices = [
-        Point::new(0.0, -1.0),
-        Point::new(0.92, 0.78),
-        Point::new(-0.92, 0.78),
-    ];
-    let mut points = Unit::new();
-    for index in 0..3 {
-        let start = vertices[index];
-        let end = vertices[(index + 1) % 3];
-        for step in 0..24 {
-            let t = step as f32 / 24.0;
-            points.push(Point::new(
-                start.x + (end.x - start.x) * t,
-                start.y + (end.y - start.y) * t,
-            ));
-        }
-    }
-    snap(points, 6)
+    staircase(
+        &[2.0, 1.0, 1.0, 0.0, 0.0, 0.0],
+        &[4.0, 5.0, 5.0, 6.0, 6.0, 6.0],
+    )
 }
 
 fn scale(unit: Unit, size: f32) -> Vec<Point> {
@@ -259,7 +271,7 @@ impl Shape {
             Self::Flower => lobes(8, 0.10),
             Self::Puffy => lobes(10, 0.04),
             Self::PuffyDiamond => lobes(4, 0.10),
-            Self::PixelCircle => snap(ellipse(1.0, 1.0), 6),
+            Self::PixelCircle => pixel_circle(),
             Self::PixelTriangle => pixel_triangle(),
             Self::Bun => bun(),
             Self::Heart => heart(),

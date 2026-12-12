@@ -21,7 +21,7 @@ impl Settings {
         self.mark_dirty();
     }
 
-    /// Live slider preview: rebuild the theme but do not save.
+    /// Live slider thickness; every change is saved.
     pub(crate) fn preview_slider_thickness(&mut self, value: f32) {
         let fallback = ConfigComponents::default().slider_thickness;
         let value = if value.is_finite() {
@@ -33,16 +33,6 @@ impl Settings {
             return;
         }
         self.config.appearance.components.slider_thickness = value;
-        self.refresh_theme();
-    }
-
-    /// Persist the previewed thickness; a release without a change writes nothing.
-    pub(crate) fn commit_slider_thickness(&mut self) {
-        let value = self.config.appearance.components.slider_thickness;
-        if (value - self.committed_slider_thickness).abs() < 0.001 {
-            return;
-        }
-        self.committed_slider_thickness = value;
         self.mark_dirty();
     }
 
@@ -54,7 +44,7 @@ impl Settings {
         self.mark_dirty();
     }
 
-    /// Live thickness preview; the progress bar is rebuilt from the theme.
+    /// Live progress thickness; every change is saved.
     pub(crate) fn preview_progress_thickness(&mut self, value: f32) {
         let fallback = ConfigComponents::default().progress_thickness;
         let rounded = if value.is_finite() {
@@ -67,16 +57,6 @@ impl Settings {
             return;
         }
         self.config.appearance.components.progress_thickness = value;
-        self.refresh_theme();
-    }
-
-    /// Persist the previewed progress thickness.
-    pub(crate) fn commit_progress_thickness(&mut self) {
-        let value = self.config.appearance.components.progress_thickness;
-        if value == self.committed_progress_thickness {
-            return;
-        }
-        self.committed_progress_thickness = value;
         self.mark_dirty();
     }
 
@@ -86,8 +66,6 @@ impl Settings {
             return;
         }
         self.config.appearance.components = defaults;
-        self.committed_slider_thickness = self.config.appearance.components.slider_thickness;
-        self.committed_progress_thickness = self.config.appearance.components.progress_thickness;
         self.mark_dirty();
     }
 

@@ -31,10 +31,6 @@ impl Settings {
                 self.preview_corners(value);
                 Task::none()
             }
-            Message::CommitCorners => {
-                self.commit_corners();
-                Task::none()
-            }
             Message::ResetShapes => {
                 self.reset_shapes();
                 Task::none()
@@ -47,20 +43,12 @@ impl Settings {
                 self.preview_slider_thickness(value);
                 Task::none()
             }
-            Message::CommitSliderThickness => {
-                self.commit_slider_thickness();
-                Task::none()
-            }
             Message::WavyProgress(value) => {
                 self.set_wavy_progress(value);
                 Task::none()
             }
             Message::ProgressThickness(value) => {
                 self.preview_progress_thickness(value);
-                Task::none()
-            }
-            Message::CommitProgressThickness => {
-                self.commit_progress_thickness();
                 Task::none()
             }
             Message::ResetComponents => {
@@ -70,10 +58,6 @@ impl Settings {
             Message::OpenShapes => self.open_shapes(),
             Message::CursorSize(value) => {
                 self.preview_cursor_size(value);
-                Task::none()
-            }
-            Message::CommitCursorSize => {
-                self.commit_cursor_size();
                 Task::none()
             }
             Message::CursorThemeSelected(theme) => {

@@ -25,27 +25,20 @@ fn selecting_the_current_shape_does_not_mark_dirty() {
 }
 
 #[test]
-fn previewing_corners_rebuilds_the_theme_without_saving() {
+fn changing_corners_marks_the_config_dirty_without_a_release() {
     let mut settings = settings();
     let _ = settings.update(Message::CornersChanged(1.5));
     assert_eq!(settings.config.appearance.shapes.corners, 1.5);
     assert_eq!(settings.theme.corners, 1.5);
-    assert!(!settings.save.dirty);
-}
-
-#[test]
-fn committing_corners_marks_the_config_dirty() {
-    let mut settings = settings();
-    let _ = settings.update(Message::CornersChanged(1.5));
-    let _ = settings.update(Message::CommitCorners);
     assert!(settings.save.dirty);
 }
 
 #[test]
-fn committing_unchanged_corners_does_not_mark_dirty() {
+fn corner_changes_are_clamped() {
     let mut settings = settings();
-    let _ = settings.update(Message::CommitCorners);
-    assert!(!settings.save.dirty);
+    let _ = settings.update(Message::CornersChanged(9.0));
+    assert_eq!(settings.config.appearance.shapes.corners, 2.0);
+    assert!(settings.save.dirty);
 }
 
 #[test]
@@ -55,7 +48,6 @@ fn resetting_shapes_restores_the_defaults() {
     let _ = settings.update(Message::CornersChanged(1.8));
     let _ = settings.update(Message::ResetShapes);
     assert_eq!(settings.config.appearance.shapes, Shapes::default());
-    assert_eq!(settings.committed_corners, 1.0);
     assert!(settings.save.dirty);
 }
 

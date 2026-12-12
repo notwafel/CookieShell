@@ -1,8 +1,7 @@
 //! Appearance > Shapes: hero, the 36-shape library and the corner multiplier.
 
-use iced::widget::canvas::{self, Canvas, Frame, Geometry};
-use iced::widget::{button, column, container, row, scrollable, slider, text};
-use iced::{Alignment, Background, Border, Color, Element, Length, Rectangle, Renderer, mouse};
+use iced::widget::{button, column, container, row, scrollable, slider, stack, text, tooltip};
+use iced::{Alignment, Background, Border, Element, Length};
 
 use cookieshell::theme::Theme;
 use cookieshell::theme::shape::Shape;
@@ -10,6 +9,7 @@ use cookieshell::theme::shape::Shape;
 use crate::app::Settings;
 use crate::design;
 use crate::message::Message;
+use crate::widgets;
 
 /// Hero shape size in logical pixels.
 const HERO: f32 = 84.0;
@@ -38,7 +38,7 @@ fn hero<'a>(state: &'a Settings) -> Element<'a, Message> {
     let theme = &state.theme;
     let shape = theme.shape;
     let body = row![
-        shape_view(shape, HERO, theme.palette.accent),
+        widgets::shape_view(shape, HERO, theme.palette.accent),
         column![
             text("YOUR SHAPE")
                 .size(theme.text_size(11.0))
@@ -46,7 +46,7 @@ fn hero<'a>(state: &'a Settings) -> Element<'a, Message> {
             text(shape.name())
                 .size(theme.text_size(26.0))
                 .color(theme.palette.fg),
-            text("Your avatar in the rail, the Home hero and the highlights of Settings take this shape. 36 shapes, all drawn by the shell.")
+            text("Your avatar, weather and artwork take this shape. Photos stay round inside it; initials follow the outline. 36 shapes, all drawn by the shell.")
                 .size(theme.text_size(12.0))
                 .color(theme.palette.muted),
         ]
@@ -82,46 +82,80 @@ fn library<'a>(state: &'a Settings) -> Element<'a, Message> {
     design::card(column![header, grid].spacing(14), theme)
 }
 
-/// One shape tile; the selected tile gets an accent wash and ring.
+/// One shape tile; the selected tile gets an accent wash, ring and check.
 fn tile<'a>(shape: Shape, selected: bool, theme: &'a Theme) -> Element<'a, Message> {
     let accent = theme.palette.accent;
     let border = theme.palette.border;
     let fg = theme.palette.fg;
     let color = if selected { accent } else { fg };
-    button(
-        container(shape_view(shape, TILE_SHAPE, color))
-            .center_x(TILE)
-            .center_y(TILE),
-    )
-    .padding(0)
-    .width(TILE)
-    .height(TILE)
-    .style(move |_iced, status| {
-        let hovered = matches!(status, button::Status::Hovered | button::Status::Pressed);
-        button::Style {
-            background: if selected {
-                Some(Background::Color(design::alpha(accent, 0.18)))
-            } else if hovered {
-                Some(Background::Color(design::alpha(fg, 0.06)))
-            } else {
-                None
-            },
+    let art: Element<'a, Message> = if selected {
+        let check = container(
+            text("✓")
+                .size(theme.text_size(10.0))
+                .color(theme.palette.bg),
+        )
+        .padding([1, 3])
+        .style(move |_iced| container::Style {
+            background: Some(Background::Color(accent)),
             border: Border {
-                color: if selected { accent } else { border },
-                width: if selected { 1.5 } else { 1.0 },
-                radius: 14.0.into(),
+                radius: 999.0.into(),
+                ..Border::default()
             },
-            ..button::Style::default()
-        }
-    })
-    .on_press(Message::ShapeSelected(shape.name().to_owned()))
-    .into()
+            ..container::Style::default()
+        });
+        stack![
+            widgets::shape_view(shape, TILE_SHAPE, color),
+            container(check)
+                .width(TILE_SHAPE)
+                .height(TILE_SHAPE)
+                .align_x(Alignment::End)
+                .align_y(Alignment::Start),
+        ]
+        .into()
+    } else {
+        widgets::shape_view(shape, TILE_SHAPE, color)
+    };
+    let tile = button(container(art).center_x(TILE).center_y(TILE))
+        .padding(0)
+        .width(TILE)
+        .height(TILE)
+        .style(move |_iced, status| {
+            let hovered = matches!(status, button::Status::Hovered | button::Status::Pressed);
+            button::Style {
+                background: if selected {
+                    Some(Background::Color(design::alpha(accent, 0.18)))
+                } else if hovered {
+                    Some(Background::Color(design::alpha(fg, 0.06)))
+                } else {
+                    None
+                },
+                border: Border {
+                    color: if selected { accent } else { border },
+                    width: if selected { 1.5 } else { 1.0 },
+                    radius: 14.0.into(),
+                },
+                ..button::Style::default()
+            }
+        })
+        .on_press(Message::ShapeSelected(shape.name().to_owned()));
+    let tip = container(text(shape.name()).size(theme.text_size(12.0)).color(fg))
+        .padding(6)
+        .style(move |_iced| container::Style {
+            background: Some(Background::Color(theme.palette.bg)),
+            border: Border {
+                color: border,
+                width: 1.0,
+                radius: theme.card_radius(6.0).into(),
+            },
+            ..container::Style::default()
+        });
+    tooltip(tile, tip, tooltip::Position::Top).into()
 }
 
 /// Slider plus the card and control previews.
 fn corners<'a>(state: &'a Settings) -> Element<'a, Message> {
     let theme = &state.theme;
-    let corners = state.config.appearance.shapes.corners;
+    let corners = theme.corners;
     let header = row![
         column![
             text("Corners")
@@ -138,7 +172,6 @@ fn corners<'a>(state: &'a Settings) -> Element<'a, Message> {
             .color(theme.palette.fg),
         slider(0.5..=2.0, corners, Message::CornersChanged)
             .step(0.05_f32)
-            .on_release(Message::CommitCorners)
             .width(220),
     ]
     .spacing(16)
@@ -253,35 +286,4 @@ fn reset<'a>(theme: &'a Theme) -> Element<'a, Message> {
     .style(design::rail_button(theme, false))
     .on_press(Message::ResetShapes)
     .into()
-}
-
-/// A shape drawn in a square canvas; shared with the rail avatar.
-pub fn shape_view<'a>(shape: Shape, size: f32, color: Color) -> Element<'a, Message> {
-    Canvas::new(ShapeCanvas { shape, color })
-        .width(size)
-        .height(size)
-        .into()
-}
-
-struct ShapeCanvas {
-    shape: Shape,
-    color: Color,
-}
-
-impl canvas::Program<Message> for ShapeCanvas {
-    type State = ();
-
-    fn draw(
-        &self,
-        _state: &(),
-        renderer: &Renderer,
-        _theme: &iced::Theme,
-        bounds: Rectangle,
-        _cursor: mouse::Cursor,
-    ) -> Vec<Geometry> {
-        let mut frame = Frame::new(renderer, bounds.size());
-        let size = bounds.width.min(bounds.height);
-        self.shape.draw(&mut frame, size, self.color);
-        vec![frame.into_geometry()]
-    }
 }

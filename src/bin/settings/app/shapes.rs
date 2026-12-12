@@ -20,23 +20,13 @@ impl Settings {
         Task::none()
     }
 
-    /// Live slider preview: rebuild the theme but do not save.
+    /// Live corner multiplier; every change is saved.
     pub(crate) fn preview_corners(&mut self, value: f32) {
         let value = shape::corner_scale(value);
         if (self.config.appearance.shapes.corners - value).abs() < 0.001 {
             return;
         }
         self.config.appearance.shapes.corners = value;
-        self.refresh_theme();
-    }
-
-    /// Persist the previewed multiplier; a release without a change writes nothing.
-    pub(crate) fn commit_corners(&mut self) {
-        let corners = shape::corner_scale(self.config.appearance.shapes.corners);
-        if (corners - self.committed_corners).abs() < 0.001 {
-            return;
-        }
-        self.committed_corners = corners;
         self.mark_dirty();
     }
 
@@ -47,7 +37,6 @@ impl Settings {
             return;
         }
         self.config.appearance.shapes = defaults;
-        self.committed_corners = self.config.appearance.shapes.corners;
         self.mark_dirty();
     }
 }
