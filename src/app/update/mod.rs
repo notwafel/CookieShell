@@ -4,6 +4,7 @@ mod about;
 mod audio;
 mod core;
 mod desktop;
+mod music;
 mod panel;
 mod power;
 mod services;
@@ -55,6 +56,11 @@ pub fn update(app: &mut App, message: Message) -> Task<Message> {
         Message::VolumeSet(value) => audio::volume_set(app, value),
         Message::MuteToggle => audio::mute(app),
         Message::MicMuteToggle => audio::mic_mute(app),
+        Message::Music(state) => music::state(app, state),
+        Message::MusicTick => music::tick(app),
+        Message::MusicAction(command) => music::action(app, command),
+        Message::MusicSeek(fraction) => music::seek(app, fraction),
+        Message::MusicCommand(result) => music::command(app, result),
         Message::OpenPowerMenu => panel::open_power_menu(app),
         Message::OpenVolumeMenu => panel::open_volume_menu(app),
         Message::OpenIslandMenu => panel::open_island_menu(app),

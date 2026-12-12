@@ -4,6 +4,7 @@ pub mod audio;
 pub mod battery;
 pub mod bluetooth;
 pub mod hostinfo;
+pub mod mpris;
 pub mod network;
 pub mod power;
 pub mod sysinfo;

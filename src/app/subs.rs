@@ -6,7 +6,7 @@ use std::time::Duration;
 use iced::Subscription;
 
 use crate::ipc;
-use crate::services::{audio, battery, bluetooth, hostinfo, network, sysinfo, weather};
+use crate::services::{audio, battery, bluetooth, hostinfo, mpris, network, sysinfo, weather};
 use crate::surfaces::menu::MenuKind;
 use crate::tabs::Tab;
 
@@ -38,6 +38,12 @@ impl App {
             network::subscription(),
             bluetooth::subscription(),
             battery::subscription(),
+            music_poll(
+                self.panel.open,
+                self.panel.tab,
+                self.menu.open && self.menu.kind == MenuKind::Island,
+            ),
+            music_tick(music_playing(self), music_visible(self)),
             volume_flush(self.pending_volume_steps != 0),
             hostinfo::updates_subscription(),
             iced::event::listen_with(keyboard_event),
@@ -74,6 +80,34 @@ fn audio_poll(bar_hidden: bool, volume_menu_open: bool) -> Subscription<Message>
     } else {
         audio::subscription(volume_menu_open)
     }
+}
+
+/// MPRIS polls only while the Music tab or the island menu is visible.
+fn music_poll(open: bool, tab: Tab, island_menu: bool) -> Subscription<Message> {
+    let music_tab = open && tab == Tab::Music;
+    if music_tab || island_menu {
+        mpris::subscription((music_tab, island_menu))
+    } else {
+        Subscription::none()
+    }
+}
+
+/// 250 ms frames advance the stored position only while playing and visible.
+fn music_tick(playing: bool, visible: bool) -> Subscription<Message> {
+    if playing && visible {
+        iced::time::every(Duration::from_millis(250)).map(|_| Message::MusicTick)
+    } else {
+        Subscription::none()
+    }
+}
+
+fn music_playing(app: &App) -> bool {
+    matches!(&app.music, crate::services::ServiceState::Ready(player) if player.status.is_playing())
+}
+
+fn music_visible(app: &App) -> bool {
+    (app.panel.open && app.panel.tab == Tab::Music)
+        || (app.menu.open && app.menu.kind == MenuKind::Island)
 }
 
 /// 16 ms frames only while the island width is moving.
@@ -142,5 +176,20 @@ mod tests {
     fn volume_flush_subscribes_only_while_steps_are_pending() {
         assert_eq!(volume_flush(false).units(), 0);
         assert_eq!(volume_flush(true).units(), 1);
+    }
+
+    #[test]
+    fn music_polls_only_on_the_music_tab_or_island_menu() {
+        assert_eq!(music_poll(false, Tab::Music, false).units(), 0);
+        assert_eq!(music_poll(true, Tab::Today, false).units(), 0);
+        assert_eq!(music_poll(true, Tab::Music, false).units(), 1);
+        assert_eq!(music_poll(false, Tab::Today, true).units(), 1);
+    }
+
+    #[test]
+    fn music_ticks_only_while_playing_and_visible() {
+        assert_eq!(music_tick(false, true).units(), 0);
+        assert_eq!(music_tick(true, false).units(), 0);
+        assert_eq!(music_tick(true, true).units(), 1);
     }
 }

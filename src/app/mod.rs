@@ -27,6 +27,7 @@ use crate::services::audio::AudioState;
 use crate::services::battery::BatteryState;
 use crate::services::bluetooth::BtState;
 use crate::services::hostinfo::HostInfo;
+use crate::services::mpris::PlayerState;
 use crate::services::network::WifiState;
 use crate::services::power;
 use crate::services::sysinfo::Snapshot;
@@ -63,6 +64,12 @@ pub struct App {
     pub battery: ServiceState<BatteryState>,
     /// Default sink and source reading from the audio service.
     pub audio: ServiceState<AudioState>,
+    /// MPRIS player reading; `Unavailable` hides the Music tab body.
+    pub music: ServiceState<PlayerState>,
+    /// Position reading that `music_position_at` belongs to.
+    pub music_position_base: u64,
+    /// Instant of the last authoritative position reading.
+    pub music_position_at: Option<Instant>,
     /// Contents of the open menu surface.
     pub menu: MenuState,
     /// Power action waiting for its second click within the confirm window.

@@ -6,6 +6,7 @@ use iced::{Alignment, Background, Border, Element, Length};
 use crate::app::{App, Message};
 use crate::model::island::{IslandModel, weather_text};
 use crate::services::ServiceState;
+use crate::services::mpris::{self, Playback};
 use crate::surfaces::menu::{MenuEntry, MenuKind, MenuState};
 use crate::theme::Theme;
 use crate::widgets::icon::{self, VOLUME};
@@ -93,19 +94,41 @@ pub fn collapsed<'a>(model: &IslandModel, theme: &'a Theme) -> Element<'a, Messa
     .into()
 }
 
-/// Right-click quick menu: Mute only until MPRIS lands in Task 15.
+/// Right-click quick menu: Play/Pause while a player exists, then Mute.
 pub fn quick_menu(app: &App) -> MenuState {
     let muted = matches!(&app.audio, ServiceState::Ready(audio) if audio.muted);
+
+    let mut entries = Vec::new();
+    if let Some(label) = play_label(app) {
+        entries.push(MenuEntry::row(
+            label,
+            Some(Message::MusicAction(mpris::Command::PlayPause)),
+        ));
+        entries.push(MenuEntry::separator());
+    }
+    entries.push(MenuEntry::row(
+        if muted { "Unmute" } else { "Mute" },
+        Some(Message::MuteToggle),
+    ));
 
     MenuState {
         open: true,
         kind: MenuKind::Island,
         header: None,
-        entries: vec![MenuEntry::row(
-            if muted { "Unmute" } else { "Mute" },
-            Some(Message::MuteToggle),
-        )],
+        entries,
         slider: None,
+    }
+}
+
+/// Play/Pause entry label for the open player; `None` without a player.
+pub fn play_label(app: &App) -> Option<&'static str> {
+    match &app.music {
+        ServiceState::Ready(player) => Some(if player.status == Playback::Playing {
+            "Pause"
+        } else {
+            "Play"
+        }),
+        ServiceState::Unavailable(_) => None,
     }
 }
 
@@ -194,7 +217,7 @@ mod tests {
     }
 
     #[test]
-    fn quick_menu_offers_mute_only() {
+    fn quick_menu_offers_mute_only_without_a_player() {
         fn audio(muted: bool) -> ServiceState<crate::services::audio::AudioState> {
             ServiceState::Ready(crate::services::audio::AudioState {
                 volume: 50,
@@ -213,5 +236,53 @@ mod tests {
 
         app.audio = audio(true);
         assert_eq!(quick_menu(&app).entries[0].label, "Unmute");
+    }
+
+    #[test]
+    fn quick_menu_play_pause_follows_the_player() {
+        fn audio() -> ServiceState<crate::services::audio::AudioState> {
+            ServiceState::Ready(crate::services::audio::AudioState {
+                volume: 50,
+                muted: false,
+                mic_volume: 50,
+                mic_muted: false,
+                mic_available: true,
+            })
+        }
+
+        fn player(status: Playback) -> ServiceState<crate::services::mpris::PlayerState> {
+            ServiceState::Ready(crate::services::mpris::PlayerState {
+                status,
+                title: "Song".to_owned(),
+                artist: "Band".to_owned(),
+                album: String::new(),
+                art_url: None,
+                art: None,
+                position_ms: 0,
+                length_ms: Some(60_000),
+                can_go_next: true,
+                can_go_previous: true,
+            })
+        }
+
+        let mut app = App::new(Config::default());
+        app.audio = audio();
+        app.music = player(Playback::Playing);
+        let menu = quick_menu(&app);
+        assert_eq!(menu.entries[0].label, "Pause");
+        assert!(menu.entries[1].separator);
+        assert_eq!(menu.entries[2].label, "Mute");
+        assert!(matches!(
+            menu.entries[0].on_press,
+            Some(Message::MusicAction(mpris::Command::PlayPause))
+        ));
+
+        app.music = player(Playback::Paused);
+        assert_eq!(quick_menu(&app).entries[0].label, "Play");
+
+        app.music = ServiceState::Unavailable("no player");
+        let menu = quick_menu(&app);
+        assert_eq!(menu.entries.len(), 1);
+        assert_eq!(menu.entries[0].label, "Mute");
     }
 }

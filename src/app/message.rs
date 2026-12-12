@@ -10,6 +10,7 @@ use crate::services::ServiceState;
 use crate::services::audio::AudioState;
 use crate::services::battery::BatteryState;
 use crate::services::bluetooth::BtState;
+use crate::services::mpris::{self, PlayerState};
 use crate::services::network::WifiState;
 use crate::services::power;
 use crate::services::sysinfo::Snapshot;
@@ -64,6 +65,16 @@ pub enum Message {
     VolumeSet(u8),
     MuteToggle,
     MicMuteToggle,
+    /// MPRIS player reading, or why no player answered.
+    Music(ServiceState<PlayerState>),
+    /// 250 ms tick that advances the stored playback position.
+    MusicTick,
+    /// A player control from the Music tab or the island menu.
+    MusicAction(mpris::Command),
+    /// Progress-bar release, as a fraction of the track.
+    MusicSeek(f32),
+    /// Result of a player command; only failures carry text.
+    MusicCommand(Result<(), String>),
     OpenPowerMenu,
     OpenVolumeMenu,
     OpenIslandMenu,
@@ -94,6 +105,8 @@ impl Message {
                 | Message::VolumeSet(_)
                 | Message::MuteToggle
                 | Message::MicMuteToggle
+                | Message::MusicAction(_)
+                | Message::MusicSeek(_)
                 | Message::OpenPowerMenu
                 | Message::OpenVolumeMenu
                 | Message::OpenIslandMenu
