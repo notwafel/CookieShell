@@ -54,6 +54,13 @@ struct Slider<'a, M> {
 #[derive(Debug, Default)]
 struct State {
     dragging: bool,
+    /// Last x inside the track; a release outside still commits this value.
+    last_x: Option<f32>,
+}
+
+/// Value to commit on release: the last known x, clamped, or the drawn value.
+fn release_value(last_x: Option<f32>, width: f32, current: u8) -> u8 {
+    last_x.map_or(current, |x| value_at(x, width))
 }
 
 impl<'a, M> canvas::Program<M> for Slider<'a, M> {
@@ -66,21 +73,25 @@ impl<'a, M> canvas::Program<M> for Slider<'a, M> {
         bounds: Rectangle,
         cursor: mouse::Cursor,
     ) -> Option<canvas::Action<M>> {
-        let point = cursor.position_in(bounds)?;
-        let value = value_at(point.x, bounds.width);
-
         match event {
             canvas::Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)) => {
+                let point = cursor.position_in(bounds)?;
                 state.dragging = true;
+                state.last_x = Some(point.x);
+                let value = value_at(point.x, bounds.width);
                 Some(canvas::Action::publish((self.on_drag)(value)).and_capture())
             }
             canvas::Event::Mouse(mouse::Event::CursorMoved { .. }) if state.dragging => {
+                let point = cursor.position_in(bounds)?;
+                state.last_x = Some(point.x);
+                let value = value_at(point.x, bounds.width);
                 Some(canvas::Action::publish((self.on_drag)(value)).and_capture())
             }
             canvas::Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left))
                 if state.dragging =>
             {
                 state.dragging = false;
+                let value = release_value(state.last_x.take(), bounds.width, self.value);
                 Some(canvas::Action::publish((self.on_release)(value)).and_capture())
             }
             _ => None,
@@ -155,5 +166,12 @@ mod tests {
     #[test]
     fn degenerate_width_is_zero() {
         assert_eq!(value_at(5.0, 2.0 * KNOB), 0);
+    }
+
+    #[test]
+    fn release_outside_uses_the_last_known_x() {
+        assert_eq!(release_value(Some(-20.0), 256.0, 40), 0);
+        assert_eq!(release_value(Some(400.0), 256.0, 40), 100);
+        assert_eq!(release_value(None, 256.0, 40), 40);
     }
 }

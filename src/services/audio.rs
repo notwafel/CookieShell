@@ -1,11 +1,14 @@
 //! Default sink and source volume through `wpctl`.
 //!
-//! Polling is one `wpctl` process per second while the bar is visible:
+//! Polling is one `wpctl` process per second while the bar is visible. The
+//! default source is read only while the volume menu is open, and opening it
+//! restarts the stream so the first source read is immediate.
 //!
-//! shortcut: two process forks per second (sink and source) is cheap enough
-//! for a bar; move to a PipeWire event stream if idle power shows it.
+//! shortcut: one process fork per second (plus one for the source while the
+//! volume menu is open) is cheap enough for a bar; move to a PipeWire event
+//! stream if idle power shows it.
 
-use std::process::Stdio;
+use std::io;
 use std::time::{Duration, Instant};
 
 use futures::stream::{self, Stream};
@@ -13,11 +16,10 @@ use iced::Subscription;
 
 use crate::app::Message;
 use crate::services::ServiceState;
+use crate::util::spawn;
 
 /// Time between two polls.
 pub const POLL: Duration = Duration::from_secs(1);
-/// A `wpctl` run slower than this is treated as a failure.
-pub const TIMEOUT: Duration = Duration::from_secs(1);
 /// Minimum gap between two scroll steps, so a trackpad does not spam `wpctl`.
 pub const STEP_DEBOUNCE: Duration = Duration::from_millis(40);
 
@@ -30,19 +32,15 @@ pub struct AudioState {
     /// Source volume in percent, 0–100; 0 when there is no default source.
     pub mic_volume: u8,
     pub mic_muted: bool,
+    /// Whether a default source was found on the last source poll.
+    pub mic_available: bool,
 }
 
 /// Why a `wpctl` call did not produce a reading.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    #[error("cannot run wpctl: {0}")]
-    Spawn(#[from] std::io::Error),
-    #[error("wpctl did not answer in time")]
-    Timeout,
-    #[error("wpctl exited with {0}")]
-    Status(std::process::ExitStatus),
-    #[error("wpctl output is not UTF-8")]
-    Utf8,
+    #[error("wpctl: {0}")]
+    Io(#[from] io::Error),
     #[error("unexpected wpctl output")]
     Parse,
 }
@@ -63,10 +61,14 @@ pub fn clamp_volume(volume: u8) -> u8 {
     volume.min(100)
 }
 
+/// Move `current` by `delta` percent, clamped to 0–100.
+pub fn step_volume_amount(current: u8, delta: i16) -> u8 {
+    (i16::from(current) + delta).clamp(0, 100) as u8
+}
+
 /// Move `current` by `direction * step`, clamped to 0–100.
 pub fn step_volume(current: u8, direction: i8, step: u8) -> u8 {
-    let next = i16::from(current) + i16::from(direction) * i16::from(step);
-    next.clamp(0, 100) as u8
+    step_volume_amount(current, i16::from(direction) * i16::from(step))
 }
 
 /// Whether a scroll step may run: at most one per [`STEP_DEBOUNCE`].
@@ -74,20 +76,29 @@ pub fn step_allowed(last: Option<Instant>, now: Instant) -> bool {
     last.is_none_or(|last| now.saturating_duration_since(last) >= STEP_DEBOUNCE)
 }
 
-/// Read the default sink and source; a missing source still yields the sink.
-pub async fn get() -> Result<AudioState, Error> {
+/// Read the default sink, and the source only when `include_source` is set.
+///
+/// A missing source still yields the sink, with `mic_available == false`.
+pub async fn get(include_source: bool) -> Result<AudioState, Error> {
     let sink = wpctl(&["get-volume", "@DEFAULT_AUDIO_SINK@"]).await?;
     let (volume, muted) = parse_wpctl_volume(&sink).ok_or(Error::Parse)?;
-    // A machine without a microphone must still show the sink volume.
-    let (mic_volume, mic_muted) = match wpctl(&["get-volume", "@DEFAULT_AUDIO_SOURCE@"]).await {
-        Ok(text) => parse_wpctl_volume(&text).unwrap_or((0, false)),
-        Err(_) => (0, false),
+    let (mic_volume, mic_muted, mic_available) = if include_source {
+        match wpctl(&["get-volume", "@DEFAULT_AUDIO_SOURCE@"]).await {
+            Ok(text) => match parse_wpctl_volume(&text) {
+                Some((volume, muted)) => (volume, muted, true),
+                None => (0, false, false),
+            },
+            Err(_) => (0, false, false),
+        }
+    } else {
+        (0, false, false)
     };
     Ok(AudioState {
         volume,
         muted,
         mic_volume,
         mic_muted,
+        mic_available,
     })
 }
 
@@ -117,9 +128,12 @@ fn mute_flag(muted: bool) -> &'static str {
     if muted { "1" } else { "0" }
 }
 
-/// Poll while the bar is visible; the key restarts the stream cleanly.
-pub fn subscription() -> Subscription<Message> {
-    Subscription::run(stream)
+/// Poll while the bar is visible.
+///
+/// `volume_menu_open` is the subscription key: flipping it restarts the
+/// stream, so opening the volume menu reads the source immediately.
+pub fn subscription(volume_menu_open: bool) -> Subscription<Message> {
+    Subscription::run_with(volume_menu_open, stream)
 }
 
 /// Poll state: the first pass runs immediately, then one per [`POLL`].
@@ -140,13 +154,14 @@ impl Default for Poll {
     }
 }
 
-fn stream() -> impl Stream<Item = Message> + use<> {
-    stream::unfold(Poll::default(), |mut poll| async move {
+fn stream(include_source: &bool) -> impl Stream<Item = Message> + use<> {
+    let include_source = *include_source;
+    stream::unfold(Poll::default(), move |mut poll| async move {
         if !poll.first {
             tokio::time::sleep(POLL).await;
         }
         poll.first = false;
-        let message = match get().await {
+        let message = match get(include_source).await {
             Ok(state) => {
                 poll.warned = false;
                 poll.last = Some(state);
@@ -157,6 +172,7 @@ fn stream() -> impl Stream<Item = Message> + use<> {
                     tracing::warn!(%error, "cannot read the audio state");
                     poll.warned = true;
                 }
+                // A transient failure keeps the last good reading visible.
                 match poll.last {
                     Some(state) => Message::Audio(ServiceState::Ready(state)),
                     None => Message::Audio(ServiceState::Unavailable("wpctl is unavailable")),
@@ -167,23 +183,11 @@ fn stream() -> impl Stream<Item = Message> + use<> {
     })
 }
 
-/// One `wpctl` call with a timeout and a killed child on drop.
+/// One `wpctl` call through the shared bounded runner.
 async fn wpctl(args: &[&str]) -> Result<String, Error> {
-    let mut command = tokio::process::Command::new("wpctl");
-    command
-        .args(args)
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .kill_on_drop(true);
-    let child = command.spawn()?;
-    let output = tokio::time::timeout(TIMEOUT, child.wait_with_output())
+    spawn::run_with_timeout("wpctl", args)
         .await
-        .map_err(|_| Error::Timeout)??;
-    if !output.status.success() {
-        return Err(Error::Status(output.status));
-    }
-    String::from_utf8(output.stdout).map_err(|_| Error::Utf8)
+        .map_err(Error::from)
 }
 
 #[cfg(test)]
@@ -218,6 +222,13 @@ mod tests {
         assert_eq!(step_volume(98, 1, 5), 100);
         assert_eq!(step_volume(2, -1, 5), 0);
         assert_eq!(step_volume(0, -1, 5), 0);
+    }
+
+    #[test]
+    fn sums_multiple_steps_before_clamping() {
+        assert_eq!(step_volume_amount(50, 25), 75);
+        assert_eq!(step_volume_amount(95, 25), 100);
+        assert_eq!(step_volume_amount(5, -25), 0);
     }
 
     #[test]

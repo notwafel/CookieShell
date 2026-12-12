@@ -56,16 +56,17 @@ pub struct App {
     pub wifi: Option<(String, String)>,
     /// Battery percentage; stays `None` until Task 16 wires the service.
     pub battery: Option<u8>,
-    /// Audio volume in percent; `None` until the first `wpctl` reading.
-    pub volume: Option<u8>,
     /// Default sink and source reading from the audio service.
     pub audio: ServiceState<AudioState>,
     /// Contents of the open menu surface.
     pub menu: MenuState,
     /// Power action waiting for its second click within the confirm window.
     pub pending_confirm: Option<(power::Action, Instant)>,
-    /// Instant of the last wheel step, for the 40 ms debounce.
+    /// Instant of the last applied wheel step, for the 40 ms debounce.
     pub last_volume_step: Option<Instant>,
+    /// Wheel steps that arrived inside one debounce window, applied on the
+    /// next tick instead of being dropped.
+    pub pending_volume_steps: i16,
     /// Slider value while dragging, before `wpctl` is told.
     pub volume_preview: Option<u8>,
     pub clock_date: String,

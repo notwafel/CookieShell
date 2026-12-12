@@ -59,12 +59,14 @@ pub fn tick(app: &mut App) -> Task<Message> {
         _ => Task::none(),
     };
     // A stale "Reboot?" label must revert even though Tick is not redrawn.
-    let expired = super::services::expire_confirm(app);
+    let expired = super::power::expire_confirm(app);
     let menu_redraw = match (expired, app.registry.get(Role::Menu)) {
         (true, Some(id)) => Task::done(Message::RedrawWindow(id)),
         _ => Task::none(),
     };
-    Task::batch([redraw, reopen_bar(app), menu_redraw])
+    // Wheel steps coalesced inside the 40 ms window land on the next tick.
+    let volume = super::audio::flush_volume_step(app);
+    Task::batch([redraw, reopen_bar(app), menu_redraw, volume])
 }
 
 pub fn event(_app: &mut App, event: iced::Event) -> Task<Message> {

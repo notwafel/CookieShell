@@ -11,7 +11,7 @@ use crate::theme::Theme;
 use crate::widgets::icon::{self, BATTERY, VOLUME, VOLUME_MUTED};
 
 /// Volume icon; click opens the volume menu, scroll steps the volume.
-pub fn volume<'a>(_volume: u8, muted: bool, theme: &Theme) -> Element<'a, Message> {
+pub fn volume<'a>(muted: bool, theme: &Theme) -> Element<'a, Message> {
     let (bytes, color) = if muted {
         (VOLUME_MUTED, theme.palette.muted)
     } else {
@@ -56,8 +56,25 @@ pub fn menu(app: &App) -> MenuState {
             muted: false,
             mic_volume: 0,
             mic_muted: false,
+            mic_available: false,
         },
     };
+
+    let mut entries = vec![MenuEntry::row(
+        if audio.muted { "Unmute" } else { "Mute" },
+        Some(Message::MuteToggle),
+    )];
+    if audio.mic_available {
+        entries.push(MenuEntry::separator());
+        entries.push(MenuEntry::row(
+            if audio.mic_muted {
+                "Unmute microphone"
+            } else {
+                "Mute microphone"
+            },
+            Some(Message::MicMuteToggle),
+        ));
+    }
 
     MenuState {
         open: true,
@@ -70,21 +87,7 @@ pub fn menu(app: &App) -> MenuState {
                 format!("{}%", audio.volume)
             },
         )),
-        entries: vec![
-            MenuEntry::row(
-                if audio.muted { "Unmute" } else { "Mute" },
-                Some(Message::MuteToggle),
-            ),
-            MenuEntry::separator(),
-            MenuEntry::row(
-                if audio.mic_muted {
-                    "Unmute microphone"
-                } else {
-                    "Mute microphone"
-                },
-                Some(Message::MicMuteToggle),
-            ),
-        ],
+        entries,
         slider: Some(audio.volume),
     }
 }
@@ -136,6 +139,7 @@ mod tests {
             muted: true,
             mic_volume: 30,
             mic_muted: false,
+            mic_available: true,
         });
         let menu = menu(&app);
         assert_eq!(menu.kind, MenuKind::Volume);
@@ -143,5 +147,20 @@ mod tests {
         assert_eq!(menu.header, Some(("Volume".to_owned(), "Muted".to_owned())));
         assert_eq!(menu.entries[0].label, "Unmute");
         assert_eq!(menu.entries[2].label, "Mute microphone");
+    }
+
+    #[test]
+    fn volume_menu_hides_the_microphone_without_a_source() {
+        let mut app = App::new(Config::default());
+        app.audio = ServiceState::Ready(AudioState {
+            volume: 45,
+            muted: false,
+            mic_volume: 0,
+            mic_muted: false,
+            mic_available: false,
+        });
+        let menu = menu(&app);
+        assert_eq!(menu.entries.len(), 1);
+        assert_eq!(menu.entries[0].label, "Mute");
     }
 }

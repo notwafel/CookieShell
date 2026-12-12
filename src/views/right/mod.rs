@@ -14,6 +14,10 @@ use crate::services::ServiceState;
 use crate::theme::Theme;
 use crate::widgets::icon;
 
+/// One tray item; Task 17 fills the list and renders it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TrayIcon;
+
 /// Everything the right zone renders for one frame.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RightModel {
@@ -25,6 +29,8 @@ pub struct RightModel {
     pub volume: Option<(u8, bool)>,
     /// `(battery percent, charging)`; Task 16 wires the service.
     pub battery: Option<(u8, bool)>,
+    /// Tray icons, rendered after the volume icon; empty until Task 17.
+    pub tray: Vec<TrayIcon>,
 }
 
 impl RightModel {
@@ -38,6 +44,7 @@ impl RightModel {
                 ServiceState::Unavailable(_) => None,
             },
             battery: app.battery.map(|percent| (percent, false)),
+            tray: Vec::new(),
         }
     }
 }
@@ -52,9 +59,11 @@ pub fn view(app: &App) -> Element<'_, Message> {
         .spacing(6)
         .push(power::button(theme));
 
-    if let Some((volume, muted)) = model.volume {
-        zone = zone.push(status::volume(volume, muted, theme));
+    if let Some((_volume, muted)) = model.volume {
+        zone = zone.push(status::volume(muted, theme));
     }
+    // Tray icons render after volume; Task 17 fills `model.tray`.
+    for _icon in &model.tray {}
     if let Some((percent, _charging)) = model.battery {
         zone = zone.push(status::battery(percent, theme));
     }
@@ -106,6 +115,7 @@ mod tests {
             muted,
             mic_volume: 0,
             mic_muted: false,
+            mic_available: false,
         })
     }
 

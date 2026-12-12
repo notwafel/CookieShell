@@ -441,8 +441,10 @@ mod tests {
         let mut app = App::new(Config::default());
         app.panel.open = true;
         app.registry.set(Role::Panel, Some(Id::unique()));
-        app.menu.open = true;
-        let _ = open_menu(&mut app);
+        // Exercise the real path: the surface helper must close the panel while
+        // `panel.open` is still true.
+        let _ = app.update(crate::app::Message::OpenPowerMenu);
+        assert!(app.menu.open);
         assert!(app.registry.has_pending(Role::Menu));
         assert!(app.registry.has_pending(Role::Scrim));
         assert_eq!(app.registry.get(Role::Panel), None);

@@ -41,7 +41,6 @@ pub enum Message {
     IslandTab(Tab),
     LyricsToggle,
     PanelDismiss,
-    MenuDismiss,
     /// Default sink/source reading, or why `wpctl` did not answer.
     Audio(ServiceState<AudioState>),
     /// Result of a volume or mute command; only failures carry text.
@@ -60,4 +59,35 @@ pub enum Message {
     PowerAction(power::Action),
     ConfigReloaded(Box<Config>),
     Ipc(Request),
+}
+
+impl Message {
+    /// Whether this is explicit user intent.
+    ///
+    /// Periodic polls and command results are not: they must never disarm a
+    /// power confirmation that is waiting for its second click.
+    pub fn is_user_input(&self) -> bool {
+        matches!(
+            self,
+            Message::Event(_)
+                | Message::Escape
+                | Message::DesktopPressed(_)
+                | Message::SystemShortcut(_)
+                | Message::AboutUpdate
+                | Message::IslandToggle
+                | Message::IslandTab(_)
+                | Message::LyricsToggle
+                | Message::PanelDismiss
+                | Message::VolumeStep(_)
+                | Message::VolumePreview(_)
+                | Message::VolumeSet(_)
+                | Message::MuteToggle
+                | Message::MicMuteToggle
+                | Message::OpenPowerMenu
+                | Message::OpenVolumeMenu
+                | Message::OpenIslandMenu
+                | Message::PowerAction(_)
+                | Message::Ipc(_)
+        )
+    }
 }

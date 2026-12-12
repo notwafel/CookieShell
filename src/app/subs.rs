@@ -7,6 +7,7 @@ use iced::Subscription;
 
 use crate::ipc;
 use crate::services::{audio, hostinfo, sysinfo, weather};
+use crate::surfaces::menu::MenuKind;
 use crate::tabs::Tab;
 
 use super::{App, Message};
@@ -30,7 +31,10 @@ impl App {
             weather,
             system_poll(self.panel.open, self.panel.tab),
             host_poll(self.panel.open, self.panel.tab),
-            audio_poll(self.cfg.bar.hide_on_fullscreen && self.feed.fullscreen().is_some()),
+            audio_poll(
+                self.cfg.bar.hide_on_fullscreen && self.feed.fullscreen().is_some(),
+                self.menu.open && self.menu.kind == MenuKind::Volume,
+            ),
             hostinfo::updates_subscription(),
             iced::event::listen_with(keyboard_event),
             iced::window::close_events().map(Message::ShellClosed),
@@ -57,11 +61,14 @@ fn host_poll(open: bool, tab: Tab) -> Subscription<Message> {
 }
 
 /// Audio polls unless the bar is hidden for a fullscreen window.
-fn audio_poll(bar_hidden: bool) -> Subscription<Message> {
+///
+/// The source is only read while the volume menu is open; the subscription key
+/// changes then, so the source is fetched immediately.
+fn audio_poll(bar_hidden: bool, volume_menu_open: bool) -> Subscription<Message> {
     if bar_hidden {
         Subscription::none()
     } else {
-        audio::subscription()
+        audio::subscription(volume_menu_open)
     }
 }
 
@@ -112,7 +119,9 @@ mod tests {
 
     #[test]
     fn audio_polls_unless_the_bar_is_hidden() {
-        assert_eq!(audio_poll(false).units(), 1);
-        assert_eq!(audio_poll(true).units(), 0);
+        assert_eq!(audio_poll(false, false).units(), 1);
+        assert_eq!(audio_poll(false, true).units(), 1);
+        assert_eq!(audio_poll(true, false).units(), 0);
+        assert_eq!(audio_poll(true, true).units(), 0);
     }
 }

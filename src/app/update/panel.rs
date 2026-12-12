@@ -41,10 +41,6 @@ pub fn panel_dismiss(app: &mut App) -> Task<Message> {
     close(app)
 }
 
-pub fn menu_dismiss(app: &mut App) -> Task<Message> {
-    close(app)
-}
-
 /// Power button click: the menu lists every action.
 pub fn open_power_menu(app: &mut App) -> Task<Message> {
     open_menu(app, power::menu(app))
@@ -73,9 +69,11 @@ fn open_menu(app: &mut App, state: MenuState) -> Task<Message> {
     app.pending_confirm = None;
     app.volume_preview = None;
     app.menu = state;
-    app.panel.close();
+    // `surfaces::open_menu` closes the panel window while `panel.open` is still
+    // true; clearing the flag first would leak a mapped panel.
+    let task = surfaces::open_menu(app);
     sync_width(app);
-    surfaces::open_menu(app)
+    task
 }
 
 fn open(app: &mut App) -> Task<Message> {

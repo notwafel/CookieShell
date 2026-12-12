@@ -4,7 +4,7 @@ use super::*;
 use crate::config::DesktopItem;
 use crate::ipc::proto::{OutputInfo, ScreenWindow, StateSnapshot};
 use iced_exwlshell::shell::ShellInfo;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 fn shell(id: Id) -> ShellInfo {
     ShellInfo {
@@ -420,20 +420,33 @@ fn tick_keeps_the_armed_confirmation() {
 #[test]
 fn volume_step_is_debounced_and_clamped() {
     let mut app = App::new(Config::default());
-    app.volume = Some(98);
     app.audio = ServiceState::Ready(crate::services::audio::AudioState {
         volume: 98,
         muted: false,
         mic_volume: 0,
         mic_muted: false,
+        mic_available: false,
     });
 
     let _ = app.update(Message::VolumeStep(1));
-    assert_eq!(app.volume, Some(100));
+    assert_eq!(volume(&app), Some(100));
 
-    // A second notch inside the 40 ms window is dropped.
+    // Force the window instead of relying on two updates landing inside 40 ms.
+    app.last_volume_step = Some(Instant::now());
     let _ = app.update(Message::VolumeStep(-1));
-    assert_eq!(app.volume, Some(100));
+    assert_eq!(volume(&app), Some(100));
+    assert_eq!(app.pending_volume_steps, -1);
+}
+
+#[test]
+fn a_service_poll_keeps_the_armed_confirmation() {
+    let mut app = App::new(Config::default());
+    let _ = app.update(Message::OpenPowerMenu);
+    let _ = app.update(Message::PowerAction(crate::services::power::Action::Reboot));
+    assert!(app.pending_confirm.is_some());
+
+    let _ = app.update(Message::Audio(ServiceState::Unavailable("no wpctl")));
+    assert!(app.pending_confirm.is_some());
 }
 
 #[test]
@@ -444,6 +457,7 @@ fn mute_toggles_the_audio_state_without_spawning() {
         muted: false,
         mic_volume: 10,
         mic_muted: false,
+        mic_available: false,
     });
     let _ = app.update(Message::MuteToggle);
     let ServiceState::Ready(audio) = app.audio else {
@@ -451,4 +465,11 @@ fn mute_toggles_the_audio_state_without_spawning() {
     };
     assert!(audio.muted);
     assert_eq!(audio.volume, 50);
+}
+
+fn volume(app: &App) -> Option<u8> {
+    match &app.audio {
+        ServiceState::Ready(audio) => Some(audio.volume),
+        ServiceState::Unavailable(_) => None,
+    }
 }

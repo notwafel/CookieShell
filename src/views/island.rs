@@ -23,7 +23,10 @@ pub fn model(app: &App) -> IslandModel {
             None
         },
         volume: if app.cfg.island.show_volume {
-            app.volume
+            match &app.audio {
+                ServiceState::Ready(audio) => Some(audio.volume),
+                ServiceState::Unavailable(_) => None,
+            }
         } else {
             None
         },
@@ -126,6 +129,16 @@ mod tests {
         }
     }
 
+    fn audio(volume: u8) -> ServiceState<crate::services::audio::AudioState> {
+        ServiceState::Ready(crate::services::audio::AudioState {
+            volume,
+            muted: false,
+            mic_volume: 0,
+            mic_muted: false,
+            mic_available: false,
+        })
+    }
+
     #[test]
     fn builds_with_every_part_and_with_none() {
         let full = sample(Some("Overcast 3°"), Some(45));
@@ -144,7 +157,7 @@ mod tests {
             code: 3,
             label: "Overcast".to_owned(),
         });
-        app.volume = Some(45);
+        app.audio = audio(45);
 
         let model = model(&app);
         assert_eq!(model.width, 320.0);
@@ -164,7 +177,7 @@ mod tests {
             code: 3,
             label: "Overcast".to_owned(),
         });
-        app.volume = Some(45);
+        app.audio = audio(45);
 
         let model = model(&app);
         assert_eq!(model.temp, None);
@@ -188,6 +201,7 @@ mod tests {
                 muted,
                 mic_volume: 50,
                 mic_muted: false,
+                mic_available: true,
             })
         }
 
