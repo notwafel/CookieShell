@@ -99,6 +99,27 @@ fn setting_the_same_values_does_not_mark_dirty() {
 }
 
 #[test]
+fn master_switch_off_and_on_keeps_stored_sub_toggles() {
+    let mut settings = settings();
+    let _ = settings.update(Message::ShellBar(true));
+    assert!(settings.theme.window_style.shell_bar);
+
+    let _ = settings.update(Message::ShellShadows(false));
+    assert!(
+        settings.config.appearance.windows.shell_bar,
+        "the UI keeps the stored choice"
+    );
+    assert!(
+        !settings.theme.window_style.shell_bar,
+        "the shell sees the gated value"
+    );
+
+    let _ = settings.update(Message::ShellShadows(true));
+    assert!(settings.config.appearance.windows.shell_bar);
+    assert!(settings.theme.window_style.shell_bar);
+}
+
+#[test]
 fn reset_windows_restores_the_defaults() {
     let mut settings = settings();
     let _ = settings.update(Message::WindowBorder(4.0));

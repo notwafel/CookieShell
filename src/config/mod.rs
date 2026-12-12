@@ -158,8 +158,8 @@ impl Config {
         appearance.windows.corner_radius = appearance.windows.corner_radius.min(32);
         appearance.windows.shadow_intensity = appearance.windows.shadow_intensity.clamp(0, 100);
         appearance.windows.shell_intensity = appearance.windows.shell_intensity.clamp(0, 100);
-        appearance.windows.shadow_thickness = appearance.windows.shadow_thickness.min(64);
-        appearance.windows.shell_thickness = appearance.windows.shell_thickness.min(64);
+        appearance.windows.shadow_thickness = appearance.windows.shadow_thickness.min(32);
+        appearance.windows.shell_thickness = appearance.windows.shell_thickness.min(32);
         config
     }
 }

@@ -3,7 +3,7 @@
 use iced::widget::{column, container, row, text};
 use iced::{Alignment, Background, Border, Color, Element, Length, Shadow, Vector};
 
-use cookieshell::theme::Theme;
+use cookieshell::theme::{Theme, WindowStyle};
 
 use crate::app::Settings;
 use crate::design;
@@ -24,8 +24,8 @@ pub(super) fn previews<'a>(state: &'a Settings) -> Element<'a, Message> {
     let other = window_preview(
         "Other window",
         theme.palette.border,
-        style.shadow_alpha() * 0.6,
-        style.shadow_thickness * 0.75,
+        style.shadow_alpha() * WindowStyle::UNFOCUSED_ALPHA,
+        style.shadow_thickness * WindowStyle::UNFOCUSED_THICKNESS,
         style,
         theme,
     );
@@ -42,13 +42,14 @@ fn window_preview<'a>(
     theme: &Theme,
 ) -> Element<'a, Message> {
     let fill = design::alpha(theme.palette.fg, 0.06);
+    let (offset, blur) = WindowStyle::shadow_geometry(thickness, design::WINDOW_MARGIN);
     let shadow = style.shadows.then_some(Shadow {
         color: Color {
             a: alpha,
             ..Color::BLACK
         },
-        offset: Vector::new(0.0, (thickness * 0.5).min(12.0)),
-        blur_radius: thickness.min(16.0),
+        offset: Vector::new(0.0, offset),
+        blur_radius: blur,
     });
     let border = style.border;
     let radius = style.corner_radius;

@@ -158,6 +158,7 @@ fn normalized_clamps_out_of_range_values() {
     config.appearance.windows.shadow_intensity = -20;
     config.appearance.windows.shell_intensity = 400;
     config.appearance.windows.shadow_thickness = 500;
+    config.appearance.windows.shell_thickness = 500;
 
     let normalized = config.normalized();
     assert_eq!(normalized.appearance.fonts.size_percent, 140);
@@ -169,7 +170,18 @@ fn normalized_clamps_out_of_range_values() {
     assert_eq!(normalized.appearance.windows.corner_radius, 32);
     assert_eq!(normalized.appearance.windows.shadow_intensity, 0);
     assert_eq!(normalized.appearance.windows.shell_intensity, 100);
-    assert_eq!(normalized.appearance.windows.shadow_thickness, 64);
+    assert_eq!(normalized.appearance.windows.shadow_thickness, 32);
+    assert_eq!(normalized.appearance.windows.shell_thickness, 32);
+}
+
+#[test]
+fn normalized_keeps_window_shadow_thickness_up_to_32() {
+    let mut config = Config::default();
+    config.appearance.windows.shadow_thickness = 32;
+    config.appearance.windows.shell_thickness = 32;
+    let normalized = config.normalized();
+    assert_eq!(normalized.appearance.windows.shadow_thickness, 32);
+    assert_eq!(normalized.appearance.windows.shell_thickness, 32);
 }
 
 #[test]

@@ -3,7 +3,7 @@
 use iced::widget::{button, container, text, text_input};
 use iced::{Background, Border, Color, Element, Length, Shadow, Vector};
 
-use cookieshell::theme::Theme;
+use cookieshell::theme::{Theme, WindowStyle};
 
 /// Window margin; shadows draw in this gap.
 pub const WINDOW_MARGIN: f32 = 16.0;
@@ -25,17 +25,19 @@ pub fn window_card<'a, M: 'a>(
     theme: &'a Theme,
 ) -> Element<'a, M> {
     let background = theme.palette.bg;
-    let border = theme.palette.border;
+    // The settings window is the focused window, so its frame uses the accent
+    // ring, like the "Focused window" preview.
+    let border = theme.palette.accent;
     let style = &theme.window_style;
+    // Window radius is its own setting, not the Shapes corner multiplier, so
+    // this frame bypasses `card_radius()`.
     let radius = style.corner_radius;
     let alpha = if style.shadows {
         style.shadow_alpha()
     } else {
         0.0
     };
-    // Keep offset plus blur inside the window margin, so the shadow is not clipped.
-    let offset = (style.shadow_thickness * 0.5).min(WINDOW_MARGIN / 2.0);
-    let blur = (style.shadow_thickness - offset).clamp(0.0, WINDOW_MARGIN - offset);
+    let (offset, blur) = WindowStyle::shadow_geometry(style.shadow_thickness, WINDOW_MARGIN);
     container(content)
         .width(Length::Fill)
         .height(Length::Fill)

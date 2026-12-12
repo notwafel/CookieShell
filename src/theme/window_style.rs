@@ -36,13 +36,30 @@ impl ShellShadows {
     pub fn alpha(&self) -> f32 {
         self.intensity / 100.0 * 0.45
     }
+
+    /// Whether any shell surface would draw a shadow.
+    pub fn any(&self) -> bool {
+        self.bar || self.panels || self.widgets || self.notifications
+    }
 }
 
 impl WindowStyle {
+    /// Unfocused preview windows draw a weaker shadow than the focused one.
+    pub const UNFOCUSED_ALPHA: f32 = 0.6;
+    pub const UNFOCUSED_THICKNESS: f32 = 0.75;
+
     /// Shadow opacity, `intensity / 100 × 0.45`; callers also check
     /// [`WindowStyle::shadows`].
     pub fn shadow_alpha(&self) -> f32 {
         self.shadow_intensity / 100.0 * 0.45
+    }
+
+    /// Offset and blur for a shadow of `thickness`, kept inside `margin` so it
+    /// is not clipped. Shared by the settings frame and the Windows preview.
+    pub fn shadow_geometry(thickness: f32, margin: f32) -> (f32, f32) {
+        let offset = (thickness * 0.5).min(margin / 2.0);
+        let blur = (thickness - offset).clamp(0.0, margin - offset);
+        (offset, blur)
     }
 
     /// Shell shadows that actually draw; all off when the master switch is off.
@@ -89,10 +106,11 @@ pub fn resolve(config: &WindowsConfig) -> WindowStyle {
             defaults.shadow_intensity as f32,
         ),
         shell_shadows: config.shell_shadows,
-        shell_bar: config.shell_bar,
-        shell_panels: config.shell_panels,
-        shell_widgets: config.shell_widgets,
-        shell_notifications: config.shell_notifications,
+        // S9 reads the flat fields; the master switch gates each sub-shadow.
+        shell_bar: config.shell_shadows && config.shell_bar,
+        shell_panels: config.shell_shadows && config.shell_panels,
+        shell_widgets: config.shell_shadows && config.shell_widgets,
+        shell_notifications: config.shell_shadows && config.shell_notifications,
         shell_thickness: px(
             config.shell_thickness as f32,
             32.0,
@@ -166,24 +184,27 @@ mod tests {
     }
 
     #[test]
-    fn non_finite_values_fall_back_to_the_defaults() {
+    fn non_finite_values_fall_back_to_the_given_default() {
         // The config stores integers, so the clamp helpers are the only way a
-        // NaN or infinity can reach the style.
-        let defaults = windows();
-        assert_eq!(px(f32::NAN, 8.0, defaults.border as f32), 0.0);
-        assert_eq!(
-            px(f32::INFINITY, 32.0, defaults.corner_radius as f32),
-            defaults.corner_radius as f32
-        );
-        assert_eq!(
-            px(f32::NEG_INFINITY, 32.0, defaults.shadow_thickness as f32),
-            defaults.shadow_thickness as f32
-        );
-        assert_eq!(
-            percent(f32::NAN, defaults.shell_intensity as f32),
-            defaults.shell_intensity as f32
-        );
+        // NaN or infinity can reach the style. A nonzero fallback proves it is
+        // used instead of a clamp of the non-finite value.
+        assert_eq!(px(f32::NAN, 8.0, 5.0), 5.0);
+        assert_eq!(px(f32::INFINITY, 32.0, 21.0), 21.0);
+        assert_eq!(px(f32::NEG_INFINITY, 32.0, 13.0), 13.0);
+        assert_eq!(percent(f32::NAN, 42.0), 42.0);
         assert_eq!(percent(f32::INFINITY, 60.0), 60.0);
+        assert_eq!(px(99.0, 32.0, 13.0), 32.0, "finite values clamp");
+    }
+
+    #[test]
+    fn shadow_geometry_stays_inside_the_margin() {
+        assert_eq!(WindowStyle::shadow_geometry(0.0, 16.0), (0.0, 0.0));
+        assert_eq!(WindowStyle::shadow_geometry(12.0, 16.0), (6.0, 6.0));
+        assert_eq!(WindowStyle::shadow_geometry(32.0, 16.0), (8.0, 8.0));
+        for thickness in [0.0, 12.0, 32.0] {
+            let (offset, blur) = WindowStyle::shadow_geometry(thickness, 16.0);
+            assert!(offset + blur <= 16.0);
+        }
     }
 
     #[test]
@@ -206,11 +227,15 @@ mod tests {
         config.shell_widgets = true;
         config.shell_notifications = true;
 
-        let shell = resolve(&config).shell();
-        assert!(!shell.bar);
-        assert!(!shell.panels);
-        assert!(!shell.widgets);
-        assert!(!shell.notifications);
+        // S9 reads the flat fields, so the master switch must gate them.
+        let style = resolve(&config);
+        assert!(!style.shell_bar);
+        assert!(!style.shell_panels);
+        assert!(!style.shell_widgets);
+        assert!(!style.shell_notifications);
+
+        let shell = style.shell();
+        assert!(!shell.any());
         assert_eq!(shell.thickness, 0.0);
         assert_eq!(shell.alpha(), 0.0);
     }
@@ -225,11 +250,14 @@ mod tests {
         config.shell_notifications = false;
         config.shell_intensity = 45;
 
-        let shell = resolve(&config).shell();
-        assert!(shell.bar);
-        assert!(!shell.panels);
-        assert!(shell.widgets);
-        assert!(!shell.notifications);
+        let style = resolve(&config);
+        assert!(style.shell_bar);
+        assert!(!style.shell_panels);
+        assert!(style.shell_widgets);
+        assert!(!style.shell_notifications);
+
+        let shell = style.shell();
+        assert!(shell.any());
         assert!((shell.alpha() - 0.2025).abs() < 0.0001);
     }
 }
