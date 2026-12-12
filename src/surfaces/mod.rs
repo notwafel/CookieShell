@@ -15,9 +15,11 @@ use crate::theme::Theme;
 /// the layer surface; the content is inset by the same amount.
 pub const SHADOW_MARGIN: u16 = 16;
 
-/// Layer-surface margin for panels and menus; `0` when shell shadows are off.
+/// Layer-surface margin for panels and menus; `0` when shell shadows are off
+/// or too thin to draw.
 pub fn shadow_margin(theme: &Theme) -> u16 {
-    if theme.window_style.shell().panels {
+    let shell = theme.window_style.shell();
+    if shell.panels && shell.thickness > 0.0 {
         SHADOW_MARGIN
     } else {
         0

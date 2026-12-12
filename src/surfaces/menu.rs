@@ -169,6 +169,7 @@ fn body<'a>(
     }
 
     let inset = super::shadow_margin(theme);
+    let gutter = iced::Padding::new(f32::from(inset)).top(0.0);
     let surface = container(content)
         .padding(PADDING / 2)
         .width(Length::Fill)
@@ -182,7 +183,7 @@ fn body<'a>(
         });
 
     container(surface)
-        .padding(inset)
+        .padding(gutter)
         .width(Length::Fill)
         .height(Length::Fill)
         .into()

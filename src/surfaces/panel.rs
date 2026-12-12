@@ -26,6 +26,7 @@ pub fn view(app: &App) -> Element<'_, Message> {
     }
 
     let inset = super::shadow_margin(theme);
+    let gutter = iced::Padding::new(f32::from(inset)).top(0.0);
     let surface = container(column![tabs, tabs::view(app, app.panel.tab)].spacing(10))
         .padding(theme.metrics.bar_padding as u16)
         .width(Length::Fill)
@@ -39,7 +40,7 @@ pub fn view(app: &App) -> Element<'_, Message> {
         });
 
     container(surface)
-        .padding(inset)
+        .padding(gutter)
         .width(Length::Fill)
         .height(Length::Fill)
         .into()
