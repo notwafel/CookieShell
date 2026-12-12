@@ -15,6 +15,8 @@ const REPLY_TIMEOUT: Duration = Duration::from_secs(1);
 pub enum Command {
     Run,
     Msg(MsgCmd),
+    /// `--help` / `-h`.
+    Help,
     /// `doctor`, optionally with the `--perf` sample.
     Doctor {
         perf: bool,
@@ -44,11 +46,29 @@ pub enum CliError {
     Ipc(String),
 }
 
+/// Help text printed by `cookieshell --help`.
+pub const USAGE: &str = "\
+CookieShell: bar and panel for driftwm
+
+Usage:
+  cookieshell                    run the shell
+  cookieshell msg <command>      control a running shell
+  cookieshell doctor [--perf]    print the checklist (and a perf sample)
+  cookieshell --help             show this help
+
+msg commands:
+  desktop <next|prev|name|1..N>  switch desktop
+  toggle-island [tab]            open or close the panel
+  reload                         reload the config
+  quit                           close the shell
+";
+
 /// Parse the arguments after the program name.
 pub fn parse(args: &[String]) -> Result<Command, CliError> {
     let mut args = args.iter().map(String::as_str);
     match args.next() {
         None => Ok(Command::Run),
+        Some("--help" | "-h") => Ok(Command::Help),
         Some("doctor") => parse_doctor(&mut args),
         Some("msg") => parse_msg(&mut args),
         Some(other) => Err(CliError::Usage(format!("unknown command: {other}"))),
@@ -159,6 +179,12 @@ mod tests {
     #[test]
     fn parses_bare_run() {
         assert_eq!(parse(&[]).unwrap(), Command::Run);
+    }
+
+    #[test]
+    fn parses_help() {
+        assert_eq!(parse(&["--help".into()]).unwrap(), Command::Help);
+        assert_eq!(parse(&["-h".into()]).unwrap(), Command::Help);
     }
 
     #[test]

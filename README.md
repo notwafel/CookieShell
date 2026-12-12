@@ -12,13 +12,14 @@ Kontrakt IPC driftwm: `main` z 2026-12-11. Brakujące pole w odpowiedzi `state` 
 ./scripts/install.sh
 ```
 
-Skrypt buduje binarkę w trybie release, instaluje ją do `~/.local/bin/cookieshell` i wypisuje dalsze kroki. Wymaga `cargo` oraz działającego sesyjnego Waylanda przy pierwszym uruchomieniu.
+Skrypt buduje binarki w trybie release, instaluje `cookieshell` i `cookieshell-settings` do `~/.local/bin` i wypisuje dalsze kroki. Wymaga `cargo` oraz działającego sesyjnego Waylanda przy pierwszym uruchomieniu.
 
 ### Ręcznie
 
 ```sh
 cargo build --release
 install -Dm755 target/release/cookieshell ~/.local/bin/cookieshell
+install -Dm755 target/release/cookieshell-settings ~/.local/bin/cookieshell-settings
 ```
 
 Następnie dodaj autostart do configu driftwm. Instalator wypisuje gotowy blok, ale celowo go nie wpisuje: repo zna ścieżkę pliku, nie zna jednak klucza autostartu Twojej wersji driftwm. Sprawdź linię przed wklejeniem:
@@ -109,6 +110,43 @@ Kolumna „Przeładowanie”: `live` = działa bez restartu, `restart` = wartoś
 | `modules.tray.max_items` | usize | `8` | live |
 | `modules.audio.step` | u8 (procent na jedno kliknięcie kółka) | `5` | live |
 | `modules.power.confirm` | tablica stringów | `["reboot", "shutdown"]` | live |
+| `appearance.colors.palette` | string (nazwa palety lub `"dynamic"`) | `"gray"` | live |
+| `appearance.colors.wallpaper` | string (ścieżka do tapety, tylko `dynamic`) | `""` | live |
+| `appearance.fonts.size_percent` | u32 (80–140) | `100` | live |
+| `appearance.fonts.emphasized_headings` | bool | `false` | live |
+| `appearance.fonts.rounded_letters` | bool | `false` | live |
+| `appearance.fonts.titles` | string | `"Inter"` | live |
+| `appearance.fonts.text` | string | `"Inter"` | live |
+| `appearance.fonts.descriptions` | string | `"Inter"` | live |
+| `appearance.fonts.numbers` | string | `"Inter"` | live |
+| `appearance.fonts.monospace` | string | `"JetBrainsMono Nerd Font"` | live |
+| `appearance.fonts.icons` | string | `"JetBrainsMono Nerd Font"` | live |
+| `appearance.shapes.shape` | string | `"flower"` | live |
+| `appearance.shapes.corners` | f32 (0.5–2.0) | `1.0` | live |
+| `appearance.components.icons_in_switches` | bool | `true` | live |
+| `appearance.components.slider_thickness` | f32 (0.5–2.0) | `0.9` | live |
+| `appearance.components.wavy_progress` | bool | `true` | live |
+| `appearance.components.progress_thickness` | u32 (1–12) | `4` | live |
+| `appearance.cursors.size` | u32 (16–48) | `24` | live |
+| `appearance.cursors.theme` | string | `""` | live |
+| `appearance.windows.border` | u32 (0–8) | `0` | live |
+| `appearance.windows.corner_radius` | u32 (0–32) | `16` | live |
+| `appearance.windows.shadows` | bool | `true` | live |
+| `appearance.windows.shadow_thickness` | u32 (0–32) | `12` | live |
+| `appearance.windows.shadow_intensity` | i32 (0–100) | `60` | live |
+| `appearance.windows.shell_shadows` | bool | `true` | live |
+| `appearance.windows.shell_bar` | bool | `false` | live |
+| `appearance.windows.shell_panels` | bool | `true` | live |
+| `appearance.windows.shell_widgets` | bool | `true` | live |
+| `appearance.windows.shell_notifications` | bool | `true` | live |
+| `appearance.windows.shell_thickness` | u32 (0–32) | `18` | live |
+| `appearance.windows.shell_intensity` | i32 (0–100) | `45` | live |
+| `terminal.shell` | string (`"fish"`, `"zsh"`, `"bash"`) | `"fish"` | live |
+| `terminal.fastfetch.enabled` | bool | `true` | live |
+| `terminal.fastfetch.logo` | string (`"distro"`, `"cookie"`, `"none"`) | `"cookie"` | live |
+| `terminal.fastfetch.info` | string (`"everything"`, `"main"`, `"little"`) | `"main"` | live |
+| `terminal.fastfetch.labels` | string (`"words"`, `"icons"`) | `"icons"` | live |
+| `terminal.fastfetch.theme_colors` | bool | `true` | live |
 
 Nieznana nazwa zakładki w `island.tabs` jest pomijana z ostrzeżeniem. `modules.tray.mode = "auto"` nie rysuje ikon, gdy watcher StatusNotifier należy do innego paska (np. waybara); `"force"` wymusza hostowanie mimo to.
 
@@ -154,6 +192,34 @@ cookieshell msg quit                # zamknij shell
 
 Brak działającego shella kończy `msg` kodem 3.
 
+## Ustawienia
+
+Osobna aplikacja `cookieshell-settings` (druga binarka z tego repo) edytuje `config.toml` w zwykłym oknie xdg. Shell jej nie uruchamia — przypisz skrót w driftwm:
+
+```toml
+[keybindings]
+"mod+s" = "spawn cookieshell-settings"
+```
+
+Jeśli sekcja `[keybindings]` już istnieje, dopisz tylko linię `"mod+s" = "spawn cookieshell-settings"`. Nazwy sekcji i klawiszy zależą od wersji driftwm — sprawdź je przed wklejeniem.
+
+Aplikacja zapisuje **ten sam** plik, który czyta shell: atomowo (temp + rename) po 400 ms od ostatniej zmiany, z jednym backupem `config.toml.bak` na sesję. Shell przeładowuje zmiany na żywo. Komentarze w `config.toml` **nie są zachowywane** przy zapisie z aplikacji — po pierwszym zapisie plik zawiera tylko znane klucze.
+
+Strony:
+
+- **Home** — motyw, stan shella (działa/nie działa, wersja, liczba desktopów), skróty i wskazówka.
+- **Appearance**:
+  - **Themes** — 40 stałych palet oraz `dynamic`, czyli akcent liczony z tapety podanej w `[appearance.colors] wallpaper`.
+  - **Fonts** — rodziny z `fc-list` dla tytułów, tekstu, opisów, liczb, monospace i ikon; globalna skala 80–140%.
+  - **Shapes** — 36 kształtów awatara, ikony pogody i okładki muzyki oraz mnożnik promieni 0.5–2.0.
+  - **Components** — ikony w przełącznikach, grubość slidera i falisty progress.
+  - **Cursors** — motyw z `~/.icons`, `~/.local/share/icons` i `/usr/share/icons` oraz rozmiar 16–48. Zapis trafia do `~/.config/cookieshell/env`; pełne zastosowanie wymaga wylogowania i ponownego zalogowania.
+  - **Windows** — obramowanie, promień i cienie okien CookieShella oraz cienie jego powierzchni. Ramki innych aplikacji rysuje driftwm.
+- **Desktop**:
+  - **Terminal** — powłoka (fish/zsh/bash), podgląd z prawdziwego `hostinfo` i preset Fastfetch (logo, zakres info, etykiety, kolory motywu). Generuje `~/.config/fastfetch/config.jsonc` i dokleja oznaczony blok do rc wybranej powłoki.
+  - **Infinity Desktop** — tryb canvas/fixed, snap back, promień aktywności, idle i lista desktopów.
+- **Wallpaper** — wkrótce (pozycja w szynie jest nieaktywna).
+
 ## Skróty klawiszowe
 
 Shell nie przejmuje globalnych skrótów. Przełączanie desktopów i panelu binduje się w driftwm:
@@ -170,7 +236,7 @@ Nazwy sekcji i klawiszy zależą od wersji driftwm — sprawdź je w dokumentacj
 
 Uwaga: `mod+1..4` w driftwm domyślnie chodzą do bookmarków. CookieShell ich nie nadpisuje — jeśli chcesz nimi przełączać desktopy, zmień bindingi sam.
 
-Aplikacja ustawień pod `SUPER+S` jest **planowana, jeszcze nie wydana**. Nie ma jej w tej wersji; cała konfiguracja to plik TOML opisany wyżej.
+Ustawienia (`SUPER+S`) uruchamiają `cookieshell-settings`; szczegóły w sekcji [Ustawienia](#ustawienia).
 
 ## Rozwiązywanie problemów
 

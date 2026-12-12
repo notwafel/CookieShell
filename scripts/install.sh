@@ -9,18 +9,20 @@ usage() {
     cat <<'EOF'
 Usage: scripts/install.sh [options]
 
-Install the cookieshell binary and a default config. Safe to rerun.
+Install the cookieshell and cookieshell-settings binaries and a default config.
+Safe to rerun.
 
 Options:
   --prefix <dir>   Install prefix (default: $HOME/.local)
-  --no-build       Use target/release/cookieshell instead of running cargo
+  --no-build       Use target/release binaries instead of running cargo
   --dry-run        Print every action without changing anything
-  --uninstall      Remove the installed binary and the marked driftwm block
+  --uninstall      Remove the installed binaries and the marked driftwm block
   --purge          With --uninstall, also remove the cookieshell config dir
   -h, --help       Show this help and exit
 
 Paths:
   binary           <prefix>/bin/cookieshell
+  settings binary  <prefix>/bin/cookieshell-settings
   config           ${XDG_CONFIG_HOME:-$HOME/.config}/cookieshell/config.toml
   driftwm config   $HOME/.config/driftwm/config.toml
 
@@ -122,6 +124,7 @@ esac
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 repo_root="$(cd "$script_dir/.." && pwd)"
 dest="$prefix/bin/cookieshell"
+dest_settings="$prefix/bin/cookieshell-settings"
 
 if [ -n "${XDG_CONFIG_HOME:-}" ]; then
     config_home="$XDG_CONFIG_HOME"
@@ -178,16 +181,18 @@ remove_marked_block() {
 }
 
 if [ "$uninstall" -eq 1 ]; then
-    if [ -e "$dest" ] || [ -L "$dest" ]; then
-        if [ "$dry_run" -eq 1 ]; then
-            say "would remove $dest"
+    for file in "$dest" "$dest_settings"; do
+        if [ -e "$file" ] || [ -L "$file" ]; then
+            if [ "$dry_run" -eq 1 ]; then
+                say "would remove $file"
+            else
+                rm -f "$file"
+                say "removed $file"
+            fi
         else
-            rm -f "$dest"
-            say "removed $dest"
+            say "binary not installed: $file"
         fi
-    else
-        say "binary not installed: $dest"
-    fi
+    done
 
     remove_marked_block "$driftwm_config"
 
@@ -228,20 +233,31 @@ if [ "$do_build" -eq 1 ]; then
 fi
 
 src="$repo_root/target/release/cookieshell"
+src_settings="$repo_root/target/release/cookieshell-settings"
 if [ "$dry_run" -eq 1 ]; then
     if [ ! -f "$src" ]; then
         warn "source binary missing: $src (a real run would fail)"
     fi
+    if [ ! -f "$src_settings" ]; then
+        warn "source binary missing: $src_settings (a real run would fail)"
+    fi
     say "would create directory $prefix/bin"
     say "would install $src -> $dest (mode 755)"
+    say "would install $src_settings -> $dest_settings (mode 755)"
 else
-    [ -f "$src" ] || die "release binary not found at $src; build it or omit --no-build"
-    mkdir -p "$prefix/bin"
-    tmp_bin="$dest.new.$$"
-    install -m 755 "$src" "$tmp_bin"
-    mv -f "$tmp_bin" "$dest"
-    tmp_bin=""
-    say "installed $dest"
+    for src_file in "$src" "$src_settings"; do
+        [ -f "$src_file" ] || die "release binary not found at $src_file; build it or omit --no-build"
+    done
+    for pair in "$src:$dest" "$src_settings:$dest_settings"; do
+        src_file="${pair%%:*}"
+        dest_file="${pair#*:}"
+        mkdir -p "$prefix/bin"
+        tmp_bin="$dest_file.new.$$"
+        install -m 755 "$src_file" "$tmp_bin"
+        mv -f "$tmp_bin" "$dest_file"
+        tmp_bin=""
+        say "installed $dest_file"
+    done
 fi
 
 if [ -f "$config_file" ]; then
@@ -329,6 +345,12 @@ say "  exec-once = \"$dest\""
 say "  $END_MARKER"
 say "  The repo docs name the file but not the autostart key; verify the"
 say "  exec-once line against your driftwm version before pasting."
+say ""
+say "optional: open the settings app with SUPER+S (not applied automatically):"
+say "  [keybindings]"
+say "  \"mod+s\" = \"spawn cookieshell-settings\""
+say "  If [keybindings] already exists, add only the \"mod+s\" line."
+say "  Verify the key name and syntax against your driftwm version."
 
 if [ "$dry_run" -eq 1 ]; then
     say ""

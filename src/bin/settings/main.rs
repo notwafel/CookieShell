@@ -29,7 +29,22 @@ use cookieshell::config::Config;
 use crate::app::Settings;
 use crate::message::Message;
 
+/// Help text printed by `cookieshell-settings --help`.
+const USAGE: &str = "\
+CookieShell settings: a window that edits the same config the shell reads
+
+Usage:
+  cookieshell-settings           open the settings window
+  cookieshell-settings --help    show this help
+
+Config: $XDG_CONFIG_HOME/cookieshell/config.toml (else ~/.config/cookieshell)
+";
+
 fn main() -> ExitCode {
+    if std::env::args().any(|arg| arg == "--help" || arg == "-h") {
+        print!("{USAGE}");
+        return ExitCode::SUCCESS;
+    }
     cookieshell::util::logging::init();
     let (config, warnings) = cookieshell::config::load_or_default(&cookieshell::config::path());
     for warning in warnings {
