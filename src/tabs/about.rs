@@ -52,6 +52,7 @@ pub fn view(app: &App) -> Element<'_, Message> {
             false,
             Some(Message::AboutUpdate),
             theme,
+            theme.window_style.corner_radius,
         ),
     ]
     .spacing(8)

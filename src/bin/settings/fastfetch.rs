@@ -75,10 +75,19 @@ const LITTLE: &[&str] = &["title", "separator", "os", "shell", "cpu", "memory"];
 fn escape_json(value: &str) -> String {
     let mut escaped = String::with_capacity(value.len());
     for ch in value.chars() {
-        if matches!(ch, '"' | '\\') {
-            escaped.push('\\');
+        match ch {
+            '"' | '\\' => {
+                escaped.push('\\');
+                escaped.push(ch);
+            }
+            '\n' => escaped.push_str("\\n"),
+            '\r' => escaped.push_str("\\r"),
+            '\t' => escaped.push_str("\\t"),
+            ch if ch.is_control() => {
+                escaped.push_str(&format!("\\u{:04x}", u32::from(ch)));
+            }
+            ch => escaped.push(ch),
         }
-        escaped.push(ch);
     }
     escaped
 }

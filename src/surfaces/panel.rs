@@ -22,6 +22,7 @@ pub fn view(app: &App) -> Element<'_, Message> {
             tab == app.panel.tab,
             Some(Message::IslandTab(tab)),
             theme,
+            theme.window_style.corner_radius,
         ));
     }
 

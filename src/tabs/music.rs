@@ -104,6 +104,7 @@ fn lyrics<'a>(app: &App, theme: &Theme) -> Element<'a, Message> {
             app.panel.lyrics,
             Some(Message::LyricsToggle),
             theme,
+            theme.window_style.corner_radius,
         )
     } else {
         container(text("")).into()

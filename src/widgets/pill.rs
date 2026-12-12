@@ -7,17 +7,19 @@ use crate::theme::Theme;
 
 /// A pill button. `active` tints the background with the accent color and uses
 /// accent text; `on_press` may be `None` for a pill that is not interactive.
+/// `radius` is passed by the caller so bar pills can follow `[bar].radius`
+/// without reshaping panel pills.
 pub fn pill<'a, M: Clone + 'a>(
     content: impl Into<Element<'a, M>>,
     active: bool,
     on_press: Option<M>,
     theme: &Theme,
+    radius: f32,
 ) -> Element<'a, M> {
     let accent = theme.palette.accent;
     let surface = theme.palette.bg;
     let foreground = theme.palette.fg;
     let border = theme.palette.border;
-    let radius = theme.bar_radius();
 
     iced::widget::button(content)
         .padding([4, 10])

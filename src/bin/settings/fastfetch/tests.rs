@@ -148,8 +148,8 @@ fn logo_mapping_covers_cookie_distro_and_none() {
 }
 
 #[test]
-fn logo_source_escapes_quotes_and_backslashes() {
-    let source = "~/.config/a\"b\\c/logo.txt";
+fn logo_source_escapes_quotes_backslashes_and_controls() {
+    let source = "~/.config/a\"b\\c\tline\nnext\r\u{1}/logo.txt";
     let value = parse_json(&config_json(&Fastfetch::default(), &theme(), source));
     assert_eq!(value["logo"]["source"], source);
 }

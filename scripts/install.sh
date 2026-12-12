@@ -200,7 +200,7 @@ if [ "$uninstall" -eq 1 ]; then
         for file in \
             "$config_file" \
             "$config_file.bak" \
-            "$config_file.tmp" \
+            "$config_file".tmp* \
             "$config_dir/env" \
             "$config_dir/logo.txt"; do
             if [ -e "$file" ] || [ -L "$file" ]; then

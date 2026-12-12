@@ -125,6 +125,7 @@ fn desktop_pill<'a>(desktop: &DesktopView, show: &str, theme: &Theme) -> Element
         desktop.active,
         Some(Message::DesktopPressed(desktop.index)),
         theme,
+        theme.bar_radius(),
     )
 }
 

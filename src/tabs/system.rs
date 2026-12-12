@@ -99,18 +99,21 @@ pub fn view(app: &App) -> Element<'_, Message> {
             false,
             Some(Message::SystemShortcut(Action::MuteMic)),
             theme,
+            theme.window_style.corner_radius,
         ),
         pill(
             text("btop").size(theme.text.size),
             false,
             Some(Message::SystemShortcut(Action::Btop)),
             theme,
+            theme.window_style.corner_radius,
         ),
         pill(
             text("Network").size(theme.text.size),
             false,
             Some(Message::SystemShortcut(Action::Network)),
             theme,
+            theme.window_style.corner_radius,
         ),
     ]
     .spacing(8);
