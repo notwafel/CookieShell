@@ -21,7 +21,7 @@ pub const DEFAULT_NAME: &str = "gray";
 const BORDER: &str = "#ffffff1a";
 
 macro_rules! palette {
-    ($name:literal, $bg:literal, $fg:literal, $muted:literal, $accent:literal) => {
+    ($name:literal, $bg:literal, $fg:literal, $muted:literal, $accent:expr) => {
         Named {
             name: $name,
             background: $bg,
@@ -78,7 +78,13 @@ pub const ALL: &[Named] = &[
 ];
 
 /// The gray default; deliberately not part of [`ALL`].
-pub const GRAY: Named = palette!("gray", "#1c1c1edd", "#f5f5f7", "#a1a1a6", "#8ab4ff");
+pub const GRAY: Named = palette!(
+    "gray",
+    "#1c1c1edd",
+    "#f5f5f7",
+    "#a1a1a6",
+    super::DEFAULT_ACCENT
+);
 
 /// Look up a palette by name; unknown names are `None`.
 pub fn get(name: &str) -> Option<Named> {

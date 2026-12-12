@@ -1,4 +1,4 @@
-//! Settings state: palette selection and the theme rebuild.
+//! Settings state: palette selection, the dynamic cache and the theme rebuild.
 
 use super::*;
 use cookieshell::theme::{FontKind, palette, parse_color};
@@ -9,6 +9,15 @@ fn settings(palette_name: &str) -> Settings {
     let mut config = Config::default();
     config.appearance.colors.palette = palette_name.to_owned();
     Settings::new(config)
+}
+
+/// A 4×4 opaque blue PNG and its path.
+fn wallpaper(dir: &tempfile::TempDir) -> String {
+    let path = dir.path().join("wall.png");
+    ::image::RgbaImage::from_pixel(4, 4, ::image::Rgba([51, 102, 255, 255]))
+        .save(&path)
+        .expect("write wallpaper");
+    path.display().to_string()
 }
 
 #[test]
@@ -30,11 +39,72 @@ fn selecting_a_palette_rebuilds_the_theme() {
 }
 
 #[test]
+fn re_selecting_the_same_palette_is_a_single_edit() {
+    let mut settings = settings(palette::DEFAULT_NAME);
+    let _ = settings.update(Message::PaletteSelected("navy".to_owned()));
+    let edited = settings.save.last_edit;
+    let _ = settings.update(Message::PaletteSelected("NAVY".to_owned()));
+    assert_eq!(settings.save.last_edit, edited, "second press is a no-op");
+    assert_eq!(settings.config.appearance.colors.palette, "navy");
+    assert!(settings.save.dirty);
+}
+
+#[test]
+fn switching_tabs_does_not_mark_the_config_dirty() {
+    let mut settings = settings(palette::DEFAULT_NAME);
+    let _ = settings.update(Message::AppearanceTab(AppearanceTab::Fonts));
+    assert_eq!(settings.appearance_tab, AppearanceTab::Fonts);
+    assert!(!settings.save.dirty);
+}
+
+#[test]
 fn editing_the_wallpaper_marks_the_config_dirty() {
     let mut settings = settings("dynamic");
     let _ = settings.update(Message::WallpaperChanged("/tmp/wall.png".to_owned()));
     assert_eq!(settings.config.appearance.colors.wallpaper, "/tmp/wall.png");
     assert!(settings.save.dirty);
+}
+
+#[test]
+fn typing_the_wallpaper_waits_for_the_commit() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let path = wallpaper(&dir);
+    let mut settings = settings("dynamic");
+    let _ = settings.update(Message::WallpaperChanged(path.clone()));
+    assert!(
+        settings.dynamic.is_none(),
+        "typing does not decode the file"
+    );
+    assert!(settings.dynamic_path.is_empty());
+
+    let _ = settings.update(Message::CommitWallpaper);
+    assert!(settings.dynamic.is_some(), "commit samples the wallpaper");
+    assert_eq!(settings.dynamic_path, path);
+}
+
+#[test]
+fn selecting_dynamic_uses_the_sampled_wallpaper() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let mut config = Config::default();
+    config.appearance.colors.wallpaper = wallpaper(&dir);
+    let mut settings = Settings::new(config);
+    assert!(
+        settings.dynamic.is_some(),
+        "startup samples the wallpaper for the preview"
+    );
+
+    let _ = settings.update(Message::PaletteSelected("dynamic".to_owned()));
+    assert!(settings.theme.palette.accent.b > settings.theme.palette.accent.r);
+    assert!(settings.save.dirty);
+}
+
+#[test]
+fn an_unreadable_wallpaper_reports_an_error() {
+    let mut config = Config::default();
+    config.appearance.colors.wallpaper = "/nonexistent/wall.png".to_owned();
+    let settings = Settings::new(config);
+    assert!(settings.dynamic.is_none());
+    assert!(settings.dynamic_error.is_some());
 }
 
 #[test]

@@ -4,6 +4,7 @@ pub mod cache;
 pub mod http;
 pub mod logging;
 pub mod lrc;
+pub mod path;
 pub mod spawn;
 pub mod spring;
 pub mod text;

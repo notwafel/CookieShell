@@ -38,6 +38,8 @@ pub enum Message {
     PaletteSelected(String),
     /// Edit the wallpaper path used by the `dynamic` palette.
     WallpaperChanged(String),
+    /// Sample the wallpaper after the field is submitted or the debounce fires.
+    CommitWallpaper,
     /// Live text scale while the slider moves; saved by `CommitFontSize`.
     FontsSizeChanged(f32),
     /// Persist the text scale after the slider release.

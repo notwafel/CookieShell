@@ -115,7 +115,7 @@ fn from_config_with_uses_the_resolved_dynamic_palette() {
         muted: palette_color("#999999"),
         accent: palette_color("#3366ff"),
         border: palette_color("#ffffff1a"),
-        danger: palette_color("#ff6b6b"),
+        danger: palette_color(DANGER),
     };
     let theme = Theme::from_config_with(&config, Some(dynamic.clone()));
     assert_eq!(theme.palette.accent, dynamic.accent);

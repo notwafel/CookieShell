@@ -3,7 +3,7 @@
 use iced::Task;
 
 use cookieshell::config::Fonts as ConfigFonts;
-use cookieshell::theme::{FontKind, Theme, resolve_dynamic};
+use cookieshell::theme::FontKind;
 
 use super::Settings;
 use crate::font_picker::FontPickerState;
@@ -128,7 +128,7 @@ impl Settings {
             return;
         }
         self.config.appearance.fonts.size_percent = percent;
-        self.theme = Theme::from_config_with(&self.config, resolve_dynamic(&self.config));
+        self.refresh_theme();
     }
 
     fn set_font_toggle(&mut self, toggle: FontToggle, value: bool) {

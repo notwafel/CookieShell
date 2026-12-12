@@ -4,10 +4,7 @@ use std::path::Path;
 
 use iced::Color;
 
-use crate::theme::{Palette, parse_color};
-
-/// Accent used when the wallpaper has no usable hue.
-pub const DEFAULT_ACCENT: &str = "#8ab4ff";
+use crate::theme::{DANGER, DEFAULT_ACCENT, Palette, parse_color};
 
 /// Pixels below this alpha do not contribute to the sample.
 const ALPHA_MIN: u8 = 16;
@@ -75,11 +72,11 @@ pub fn palette_from_rgba(pixels: &[u8], width: u32, height: u32) -> Option<Palet
             b: 1.0,
             a: 0.10,
         },
-        danger: parse_color("#ff6b6b").unwrap_or(Color::WHITE),
+        danger: parse_color(DANGER).unwrap_or(Color::WHITE),
     })
 }
 
-/// Decode `path`, shrink it to at most 64×64 and sample it.
+/// Decode a PNG or JPEG wallpaper, shrink it to at most 64×64 and sample it.
 pub fn from_path(path: &Path) -> Option<Palette> {
     let image = ::image::open(path).ok()?;
     let thumbnail = image.thumbnail(64, 64);
@@ -230,6 +227,18 @@ mod tests {
     fn fully_transparent_pixels_are_none() {
         let pixels = solid(4, 4, [0, 0, 0, 0]);
         assert!(palette_from_rgba(&pixels, 4, 4).is_none());
+    }
+
+    #[test]
+    fn the_alpha_cutoff_is_sixteen() {
+        assert!(
+            palette_from_rgba(&[51, 102, 255, 15], 1, 1).is_none(),
+            "alpha 15 is skipped"
+        );
+        assert!(
+            palette_from_rgba(&[51, 102, 255, 16], 1, 1).is_some(),
+            "alpha 16 is sampled"
+        );
     }
 
     #[test]

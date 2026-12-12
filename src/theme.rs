@@ -1,6 +1,5 @@
 //! Theme derived from config: parsed colors plus text and layout metrics.
 
-use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use iced::Color;
@@ -21,8 +20,11 @@ static UNKNOWN_PALETTE_WARNED: AtomicBool = AtomicBool::new(false);
 /// Warn about an unreadable dynamic wallpaper once, not on every rebuild.
 static DYNAMIC_WARNED: AtomicBool = AtomicBool::new(false);
 
+/// Accent used when a wallpaper has no usable hue; also the gray default.
+pub const DEFAULT_ACCENT: &str = "#8ab4ff";
+
 /// Destructive actions (Reboot, Shutdown, tray Quit); not configurable yet.
-const DANGER: &str = "#ff6b6b";
+pub const DANGER: &str = "#ff6b6b";
 
 /// Colors parsed from the active palette or `[bar]`, with defaults for invalid
 /// values.
@@ -252,13 +254,15 @@ pub fn resolve_dynamic(config: &Config) -> Option<Palette> {
         return None;
     }
     let wallpaper = config.appearance.colors.wallpaper.trim();
+    let home = crate::util::path::home_dir();
+    let path = crate::util::path::expand_tilde(wallpaper, &home);
     let resolved = (!wallpaper.is_empty())
-        .then(|| dynamic::from_path(Path::new(wallpaper)))
+        .then(|| dynamic::from_path(&path))
         .flatten();
     if resolved.is_none() && !DYNAMIC_WARNED.swap(true, Ordering::Relaxed) {
         tracing::warn!(
             wallpaper,
-            "dynamic palette needs a readable wallpaper; keeping the default colors"
+            "dynamic palette needs a readable PNG or JPEG wallpaper; keeping the default colors"
         );
     }
     resolved

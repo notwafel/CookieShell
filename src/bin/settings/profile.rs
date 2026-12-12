@@ -7,6 +7,8 @@ use iced::{Alignment, ContentFit, Element, Length, Task};
 
 use cookieshell::theme::Theme;
 
+pub use cookieshell::util::path::{expand_tilde, home_dir};
+
 use crate::design;
 use crate::message::Message;
 
@@ -28,21 +30,6 @@ pub struct ProfileState {
 /// `$HOME/.face`.
 pub fn face_path(home: &Path) -> PathBuf {
     home.join(FACE)
-}
-
-/// `$HOME`, or `.` when it is unset.
-pub fn home_dir() -> PathBuf {
-    std::env::var_os("HOME")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from("."))
-}
-
-/// Expand a leading `~/` against `home`; every other path is kept as typed.
-pub fn expand_tilde(path: &str, home: &Path) -> PathBuf {
-    match path.strip_prefix("~/") {
-        Some(rest) => home.join(rest),
-        None => PathBuf::from(path),
-    }
 }
 
 /// The avatar image, read into memory so a replaced file shows up at once.
