@@ -1,0 +1,31 @@
+[package]
+name = "cookieshell"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+
+[dependencies]
+iced = { version = "0.14", features = ["svg", "image", "tokio", "advanced", "canvas"] }
+iced_exwlshell = "=0.21.4"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "net", "sync", "process", "fs", "io-util"] }
+zbus = { version = "5", default-features = false, features = ["tokio"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+toml = "0.9"
+serde_ignored = "0.1"
+notify = "8"
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json", "charset"] }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+sha2 = "0.10"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+thiserror = "2"
+futures = "0.3"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+[dev-dependencies]
+tempfile = "3"
+
+[[bin]]
+name = "cookieshell-settings"
+path = "src/bin/settings/main.rs"

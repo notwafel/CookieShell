@@ -1,0 +1,76 @@
+//! Components page edits: the icons switch and slider previews.
+
+use iced::Task;
+
+use cookieshell::config::Components as ConfigComponents;
+
+use super::Settings;
+use crate::message::Message;
+use crate::pages::appearance::AppearanceTab;
+
+impl Settings {
+    pub(crate) fn toggle_component(&mut self, value: bool) {
+        if self.config.appearance.components.icons_in_switches == value {
+            return;
+        }
+        self.config.appearance.components.icons_in_switches = value;
+        self.mark_dirty();
+    }
+
+    /// Live slider thickness; every change is saved.
+    pub(crate) fn preview_slider_thickness(&mut self, value: f32) {
+        let fallback = ConfigComponents::default().slider_thickness;
+        let value = if value.is_finite() {
+            value.clamp(0.5, 2.0)
+        } else {
+            fallback
+        };
+        if (self.config.appearance.components.slider_thickness - value).abs() < 0.001 {
+            return;
+        }
+        self.config.appearance.components.slider_thickness = value;
+        self.mark_dirty();
+    }
+
+    pub(crate) fn set_wavy_progress(&mut self, value: bool) {
+        if self.config.appearance.components.wavy_progress == value {
+            return;
+        }
+        self.config.appearance.components.wavy_progress = value;
+        self.mark_dirty();
+    }
+
+    /// Live progress thickness; every change is saved.
+    pub(crate) fn preview_progress_thickness(&mut self, value: f32) {
+        let fallback = ConfigComponents::default().progress_thickness;
+        let rounded = if value.is_finite() {
+            value.round() as u32
+        } else {
+            fallback
+        };
+        let value = rounded.clamp(1, 12);
+        if self.config.appearance.components.progress_thickness == value {
+            return;
+        }
+        self.config.appearance.components.progress_thickness = value;
+        self.mark_dirty();
+    }
+
+    pub(crate) fn reset_components(&mut self) {
+        let defaults = ConfigComponents::default();
+        if self.config.appearance.components == defaults {
+            return;
+        }
+        self.config.appearance.components = defaults;
+        self.mark_dirty();
+    }
+
+    pub(crate) fn open_shapes(&mut self) -> Task<Message> {
+        self.appearance_tab = AppearanceTab::Shapes;
+        Task::none()
+    }
+}
+
+#[cfg(test)]
+#[path = "components/tests.rs"]
+mod tests;

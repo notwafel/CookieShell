@@ -143,10 +143,10 @@ Cztery niezależne layer surfaces, wszystkie z namespace `cookieshell-*`:
 | `cookieshell-menu` | Overlay | top, right | 280 × dynamiczna | menu tray |
 | `cookieshell-scrim` | Top | top, left, right, bottom | pełny ekran minus bar | zamykanie klikiem |
 
-- `cookieshell-bar` ma `exclusive_zone = height + margin`, żeby okna nie wchodziły pod bar.
+- `cookieshell-bar` ma powierzchnię `bar.height` i `exclusive_zone = bar.height`; compositor dolicza do strefy `margin`, więc zarezerwowane jest dokładnie `height + margin` i okna zaczynają się na dolnej krawędzi baru.
 - Panel i menu startują ukryte; pokazywane przez `iced_exwlshell` (open/close surface), nie przez zmianę przezroczystości całego ekranu.
 - Scrim pokazuje się razem z panelem/menu, anchored z górnym marginesem równym wysokości baru. Klik w scrim zamyka panel.
-- `Escape` zamyka panel: panel dostaje keyboard interactivity `OnDemand` na czas otwarcia.
+- `Escape` zamyka panel: panel powstaje z keyboard interactivity `Exclusive` na czas otwarcia (`OnDemand` dawałby fokus dopiero po kliknięciu w panel, więc Escape nie działałby od razu). Scrim i tak blokuje kliknięcia w okna, więc panel jest modalny.
 - Popupy xdg nie są używane (eksperymentalne w iced_exwlshell).
 
 **Wyjście (output).** v1 rysuje wszystkie powierzchnie na jednym outputcie: `[bar] output = "auto" | "<nazwa>"`. `auto` bierze output, na którym jest kursor przy starcie (fallback: pierwszy aktywny). Panel, menu i scrim są na tym samym outputcie co bar. `cookieshell msg desktop ...` działa na tym outputcie. Multi-output (bar na każdym ekranie, per-output aktywny desktop, panel na ekranie kliknięcia) to M7; architektura stanu od początku trzyma dane per-output, ale v1 renderuje jeden.
