@@ -52,11 +52,11 @@ impl Watch {
             .unwrap_or_default()
     }
 
-    /// Keep only entries that still resolved, so a vanished item is not
-    /// re-read on every poll.
-    pub fn retain(&self, alive: &[(String, String)]) {
+    /// Keep entries that are either new since `refs` or still resolved in
+    /// `alive`, so an item registered mid-poll is not dropped.
+    pub fn retain(&self, refs: &[(String, String)], alive: &[(String, String)]) {
         if let Ok(mut items) = self.items.lock() {
-            items.retain(|entry| alive.contains(entry));
+            items.retain(|entry| retained(entry, refs, alive));
         }
     }
 
@@ -156,29 +156,49 @@ impl Watcher {
     ) -> zbus::Result<()>;
 }
 
-/// Serve the watcher interface and claim the name; `false` when another
-/// process owns it.
-pub async fn claim(conn: &Connection, watcher: Watcher) -> zbus::Result<bool> {
+/// Serves the watcher and, when owned, the bus-owner watch task; dropping it
+/// aborts that task so a replaced subscription does not leave the name claimed.
+pub struct OwnerGuard {
+    task: Option<tokio::task::JoinHandle<()>>,
+}
+
+impl Drop for OwnerGuard {
+    fn drop(&mut self) {
+        if let Some(task) = self.task.take() {
+            task.abort();
+        }
+    }
+}
+
+/// Serve the watcher interface and claim the name; `None` when another process
+/// owns it (zbus reports that as `NameTaken`).
+pub async fn claim(conn: &Connection, watcher: Watcher) -> zbus::Result<Option<OwnerGuard>> {
     conn.object_server()
         .at(WATCHER_PATH, watcher.clone())
         .await?;
     let reply = conn
         .request_name_with_flags(WATCHER_NAME, RequestNameFlags::DoNotQueue.into())
-        .await?;
-    let claimed = matches!(
-        reply,
-        RequestNameReply::PrimaryOwner | RequestNameReply::AlreadyOwner
-    );
-    if claimed {
-        spawn_unregister_watch(conn.clone(), watcher);
+        .await;
+    if !owns_name(reply)? {
+        return Ok(None);
     }
-    Ok(claimed)
+    Ok(Some(spawn_unregister_watch(conn.clone(), watcher.watch)))
+}
+
+/// Map a `RequestName` reply to ownership; a taken name is not an error.
+pub fn owns_name(reply: Result<RequestNameReply, zbus::Error>) -> zbus::Result<bool> {
+    match reply {
+        Ok(RequestNameReply::PrimaryOwner | RequestNameReply::AlreadyOwner) => Ok(true),
+        Ok(_) => Ok(false),
+        Err(zbus::Error::NameTaken) => Ok(false),
+        Err(error) => Err(error),
+    }
 }
 
 /// Emit `StatusNotifierItemUnregistered` when a registered item's bus name
 /// loses its owner; the item list itself is pruned on the next poll.
-fn spawn_unregister_watch(conn: Connection, watcher: Watcher) {
-    tokio::spawn(async move {
+fn spawn_unregister_watch(conn: Connection, watch: Watch) -> OwnerGuard {
+    let task = tokio::spawn(async move {
         use futures::StreamExt;
 
         let proxy = match Proxy::new(
@@ -213,13 +233,14 @@ fn spawn_unregister_watch(conn: Connection, watcher: Watcher) {
             if !new.is_empty() {
                 continue;
             }
-            for entry in watcher.watch.unregister(&name) {
+            for entry in watch.unregister(&name) {
                 if let Err(error) = emitter.status_notifier_item_unregistered(&entry).await {
                     tracing::warn!(%error, %entry, "cannot emit tray unregistration");
                 }
             }
         }
     });
+    OwnerGuard { task: Some(task) }
 }
 
 /// A client of somebody else's watcher.
@@ -262,3 +283,16 @@ pub fn registered_entry(service: &str, path: &str) -> String {
         format!("{service}{path}")
     }
 }
+
+/// Keep an entry that either arrived after the snapshot or still answered.
+pub fn retained(
+    entry: &(String, String),
+    refs: &[(String, String)],
+    alive: &[(String, String)],
+) -> bool {
+    !refs.contains(entry) || alive.contains(entry)
+}
+
+#[cfg(test)]
+#[path = "watcher_tests.rs"]
+mod tests;

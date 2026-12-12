@@ -64,9 +64,9 @@ pub fn theme_lookup(name: &str, roots: &[PathBuf]) -> Option<PathBuf> {
     let mut sizes: Vec<u32> = (MIN_SIZE..=MAX_SIZE).collect();
     sizes.sort_by_key(|size| (i64::from(*size) - i64::from(TARGET)).abs());
 
-    // Closest size wins; png breaks a tie at the same size.
-    for size in &sizes {
-        for root in roots {
+    // Earlier roots win over a closer size; png breaks a same-size tie.
+    for root in roots {
+        for size in &sizes {
             for extension in ["png", "svg"] {
                 for candidate in [
                     root.join(format!("hicolor/{size}x{size}/apps/{name}.{extension}")),
@@ -111,7 +111,7 @@ pub fn roots() -> Vec<PathBuf> {
 /// Icons resolved by name, keyed by `(service, name)`.
 #[derive(Debug, Default)]
 pub struct IconCache {
-    names: HashMap<(String, String), Option<Icon>>,
+    names: HashMap<(String, String), Icon>,
     roots: Vec<PathBuf>,
 }
 
@@ -123,15 +123,20 @@ impl IconCache {
         }
     }
 
-    /// Resolve a themed name once per service.
+    /// Resolve a themed name once per service; a miss is retried next time.
     pub fn get(&mut self, service: &str, name: &str) -> Option<Icon> {
         let key = (service.to_owned(), name.to_owned());
         if let Some(cached) = self.names.get(&key) {
-            return cached.clone();
+            return Some(cached.clone());
         }
-        let icon = theme_lookup(name, &self.roots).and_then(load);
+        let icon = theme_lookup(name, &self.roots).and_then(load)?;
         self.names.insert(key, icon.clone());
-        icon
+        Some(icon)
+    }
+
+    /// Forget every resolved name after a `NewIcon`.
+    pub fn clear(&mut self) {
+        self.names.clear();
     }
 }
 
@@ -246,5 +251,45 @@ mod tests {
         assert!(cache.get("svc", "app").is_some());
         assert!(cache.get("svc", "app").is_some());
         assert!(cache.get("svc", "absent").is_none());
+    }
+
+    #[test]
+    fn icon_cache_retries_a_miss_after_the_file_appears() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut cache = IconCache {
+            names: HashMap::new(),
+            roots: vec![dir.path().to_path_buf()],
+        };
+        assert!(cache.get("svc", "late").is_none());
+        touch(&dir.path().join("late.png"));
+        assert!(cache.get("svc", "late").is_some());
+    }
+
+    #[test]
+    fn icon_cache_clear_forgets_resolved_names() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("app.png");
+        touch(&path);
+        let mut cache = IconCache {
+            names: HashMap::new(),
+            roots: vec![dir.path().to_path_buf()],
+        };
+        assert!(cache.get("svc", "app").is_some());
+        cache.clear();
+        assert!(cache.names.is_empty());
+    }
+
+    #[test]
+    fn theme_lookup_prefers_an_earlier_root_over_a_closer_size() {
+        let first = tempfile::tempdir().unwrap();
+        let second = tempfile::tempdir().unwrap();
+        let first = first.path().to_path_buf();
+        let second = second.path().to_path_buf();
+        touch(&first.join("hicolor/48x48/apps/app.svg"));
+        touch(&second.join("hicolor/32x32/apps/app.png"));
+        assert_eq!(
+            theme_lookup("app", &[first.clone(), second]),
+            Some(first.join("hicolor/48x48/apps/app.svg"))
+        );
     }
 }

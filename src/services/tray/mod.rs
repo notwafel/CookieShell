@@ -7,6 +7,7 @@
 pub mod dbusmenu;
 mod host;
 mod icon;
+mod item;
 mod watcher;
 
 use zbus::zvariant::OwnedObjectPath;

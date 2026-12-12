@@ -1,8 +1,10 @@
 //! `com.canonical.dbusmenu`: layout flattening and the calls the menu makes.
 
 use std::collections::HashMap;
+use std::sync::OnceLock;
 use std::time::Duration;
 
+use tokio::sync::Mutex;
 use zbus::Proxy;
 use zbus::zvariant::{OwnedValue, Value};
 
@@ -11,6 +13,10 @@ pub const INTERFACE: &str = "com.canonical.dbusmenu";
 pub const CALL_TIMEOUT: Duration = Duration::from_secs(2);
 const MENU: i32 = 0;
 const CLICKED: &str = "clicked";
+/// Deepest submenu level rendered; deeper nodes are dropped.
+const MAX_DEPTH: u8 = 8;
+
+static CONNECTION: OnceLock<Mutex<Option<zbus::Connection>>> = OnceLock::new();
 
 /// One rendered row of a tray menu.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -50,6 +56,9 @@ pub fn flatten(nodes: &[Node]) -> Vec<MenuRow> {
 }
 
 fn flatten_into(nodes: &[Node], depth: u8, rows: &mut Vec<MenuRow>) {
+    if depth > MAX_DEPTH {
+        return;
+    }
     for (id, props) in nodes {
         if !flag(props, "visible", true) {
             continue;
@@ -70,7 +79,7 @@ fn flatten_into(nodes: &[Node], depth: u8, rows: &mut Vec<MenuRow>) {
             continue;
         }
         let submenu = string(props, "children-display").as_deref() == Some("submenu");
-        if submenu && !children.is_empty() {
+        if submenu {
             if !label.is_empty() {
                 rows.push(MenuRow {
                     id: *id,
@@ -146,23 +155,52 @@ fn flag(props: &HashMap<String, OwnedValue>, key: &str, fallback: bool) -> bool 
         .unwrap_or(fallback)
 }
 
+/// The tray's cached session connection; one per process, reset when it dies.
+pub async fn connection() -> Result<zbus::Connection, Error> {
+    let cell = CONNECTION.get_or_init(|| Mutex::new(None));
+    let mut guard = cell.lock().await;
+    if let Some(conn) = guard.as_ref() {
+        return Ok(conn.clone());
+    }
+    let conn = zbus::Connection::session().await?;
+    *guard = Some(conn.clone());
+    Ok(conn)
+}
+
+async fn reset_connection() {
+    let cell = CONNECTION.get_or_init(|| Mutex::new(None));
+    *cell.lock().await = None;
+}
+
 /// Fetch and flatten the layout after `AboutToShow`.
-pub async fn load(service: &str, path: &str) -> Result<Vec<MenuRow>, Error> {
-    about_to_show(service, path).await?;
-    layout(service, path).await
+pub async fn load(
+    conn: &zbus::Connection,
+    service: &str,
+    path: &str,
+) -> Result<Vec<MenuRow>, Error> {
+    about_to_show(conn, service, path).await?;
+    layout(conn, service, path).await
 }
 
 /// Ask the item to refresh its menu before the layout is read.
-pub async fn about_to_show(service: &str, path: &str) -> Result<(), Error> {
-    call(service, path, "AboutToShow", &(MENU,))
+pub async fn about_to_show(
+    conn: &zbus::Connection,
+    service: &str,
+    path: &str,
+) -> Result<(), Error> {
+    call(conn, service, path, "AboutToShow", &(MENU,))
         .await
         .map(|_| ())
 }
 
 /// Read the menu layout, revision `0`, every property.
-pub async fn layout(service: &str, path: &str) -> Result<Vec<MenuRow>, Error> {
+pub async fn layout(
+    conn: &zbus::Connection,
+    service: &str,
+    path: &str,
+) -> Result<Vec<MenuRow>, Error> {
     let properties: &[&str] = &["label", "enabled", "visible", "type", "children-display"];
-    let reply = call(service, path, "GetLayout", &(MENU, -1i32, properties)).await?;
+    let reply = call(conn, service, path, "GetLayout", &(MENU, -1i32, properties)).await?;
     let (_revision, (id, mut props, children)) = reply
         .body()
         .deserialize::<(u32, (i32, HashMap<String, OwnedValue>, Vec<OwnedValue>))>()?;
@@ -176,8 +214,14 @@ pub async fn layout(service: &str, path: &str) -> Result<Vec<MenuRow>, Error> {
 }
 
 /// Send a click for one row.
-pub async fn event(service: &str, path: &str, id: i32) -> Result<(), Error> {
+pub async fn event(
+    conn: &zbus::Connection,
+    service: &str,
+    path: &str,
+    id: i32,
+) -> Result<(), Error> {
     call(
+        conn,
         service,
         path,
         "Event",
@@ -188,15 +232,21 @@ pub async fn event(service: &str, path: &str, id: i32) -> Result<(), Error> {
 }
 
 async fn call(
+    conn: &zbus::Connection,
     service: &str,
     path: &str,
     method: &str,
     body: &(impl serde::Serialize + zbus::zvariant::DynamicType),
 ) -> Result<zbus::Message, Error> {
-    let conn = zbus::Connection::session().await?;
-    let proxy = Proxy::new(&conn, service, path, INTERFACE).await?;
+    let proxy = Proxy::new(conn, service, path, INTERFACE).await?;
     match tokio::time::timeout(CALL_TIMEOUT, proxy.call_method(method, body)).await {
-        Ok(reply) => Ok(reply?),
+        Ok(Ok(reply)) => Ok(reply),
+        Ok(Err(error)) => {
+            if matches!(error, zbus::Error::InputOutput(_)) {
+                reset_connection().await;
+            }
+            Err(error.into())
+        }
         Err(_) => Err(Error::Timeout),
     }
 }

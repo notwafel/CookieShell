@@ -116,6 +116,39 @@ fn an_unlabelled_submenu_only_emits_its_children() {
 }
 
 #[test]
+fn a_submenu_without_children_is_inert() {
+    let rows = flatten(&[node(
+        1,
+        &[
+            ("label", text("Broken")),
+            ("children-display", text("submenu")),
+        ],
+    )]);
+    assert_eq!(rows.len(), 1);
+    assert!(!rows[0].enabled);
+}
+
+#[test]
+fn flatten_stops_at_the_depth_cap() {
+    let mut deep = node(12, &[("label", text("12"))]);
+    for id in (1..12).rev() {
+        deep = with_children(
+            node(
+                id,
+                &[
+                    ("label", text(&format!("{id}"))),
+                    ("children-display", text("submenu")),
+                ],
+            ),
+            vec![deep],
+        );
+    }
+    let rows = flatten(&[deep]);
+    assert_eq!(rows.last().map(|row| row.depth), Some(MAX_DEPTH));
+    assert_eq!(rows.len(), usize::from(MAX_DEPTH) + 1);
+}
+
+#[test]
 fn strips_mnemonics() {
     assert_eq!(strip_mnemonic("_Open"), "Open");
     assert_eq!(strip_mnemonic("A__B"), "A_B");

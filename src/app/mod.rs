@@ -80,6 +80,9 @@ pub struct App {
     pub tray: ServiceState<crate::services::tray::TrayState>,
     /// `(service, path)` of the tray menu currently open, if any.
     pub tray_menu: Option<(String, String)>,
+    /// Tray menu whose layout is still loading; a late layout is dropped if
+    /// the user dismissed or picked another menu.
+    pub pending_tray_menu: Option<(String, String)>,
     /// Contents of the open menu surface.
     pub menu: MenuState,
     /// Power action waiting for its second click within the confirm window.

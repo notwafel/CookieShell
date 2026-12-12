@@ -79,7 +79,7 @@ pub fn item_menu(item: &TrayItem, path: &str, rows: &[MenuRow]) -> MenuState {
     MenuState {
         open: true,
         kind: MenuKind::Tray,
-        header: Some((item.title.clone(), item.status.clone())),
+        header: Some((label(item), item.status.clone())),
         icon: item.icon.clone(),
         entries,
         slider: None,

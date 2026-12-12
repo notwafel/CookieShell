@@ -1,19 +1,21 @@
 //! The tray stream: watcher ownership, polling and item reads.
 
+use std::pin::Pin;
 use std::time::Duration;
 
+use futures::StreamExt;
 use futures::stream::{self, Stream};
 use iced::Subscription;
 use tokio::sync::watch;
 use zbus::Connection;
-use zbus::zvariant::OwnedObjectPath;
 
 use crate::app::Message;
 use crate::services::ServiceState;
 
-use super::icon::{self, IconCache};
-use super::watcher::{Host, Watch};
-use super::{ITEM_INTERFACE, TrayItem, TrayMode, TrayState, WATCHER_NAME};
+use super::icon::IconCache;
+use super::item::read_item;
+use super::watcher::{Host, OwnerGuard, Watch};
+use super::{ITEM_INTERFACE, TrayMode, TrayState, WATCHER_NAME};
 
 /// Safety-net poll while the watcher's signals cover registrations.
 pub const POLL: Duration = Duration::from_secs(2);
@@ -34,7 +36,11 @@ fn stream(mode: &TrayMode) -> impl Stream<Item = Message> + use<> {
 
 /// Who owns the item list: us or somebody else's watcher.
 enum Owner {
-    Watcher(Watch),
+    Watcher {
+        watch: Watch,
+        /// Dropping the stream aborts the bus-owner watch task.
+        _guard: OwnerGuard,
+    },
     Host(Host),
 }
 
@@ -43,6 +49,7 @@ struct Tray {
     conn: Option<Connection>,
     owner: Option<Owner>,
     changes: Option<watch::Receiver<u64>>,
+    signals: Option<Pin<Box<zbus::MessageStream>>>,
     cache: IconCache,
     last: Option<TrayState>,
     first: bool,
@@ -57,6 +64,7 @@ impl Tray {
             conn: None,
             owner: None,
             changes: None,
+            signals: None,
             cache: IconCache::new(),
             last: None,
             first: true,
@@ -115,6 +123,7 @@ impl Tray {
                     self.conn = None;
                     self.owner = None;
                     self.changes = None;
+                    self.signals = None;
                 }
             }
         }
@@ -122,39 +131,75 @@ impl Tray {
 
     async fn connect(&mut self) -> zbus::Result<bool> {
         let conn = Connection::session().await?;
+        let signals = item_signals(&conn).await?;
         let (watch, watcher) = Watch::new();
-        if super::watcher::claim(&conn, watcher).await? {
-            self.changes = Some(watch.subscribe());
-            self.owner = Some(Owner::Watcher(watch));
-        } else if self.mode == TrayMode::Force {
-            self.owner = Some(Owner::Host(Host::new(&conn).await?));
-        } else {
-            return Ok(false);
+        match super::watcher::claim(&conn, watcher).await? {
+            Some(guard) => {
+                self.changes = Some(watch.subscribe());
+                self.owner = Some(Owner::Watcher {
+                    watch,
+                    _guard: guard,
+                });
+            }
+            None if self.mode == TrayMode::Force => {
+                self.owner = Some(Owner::Host(Host::new(&conn).await?));
+            }
+            None => return Ok(false),
         }
+        self.signals = Some(Box::pin(signals));
         self.conn = Some(conn);
         self.warned = false;
         Ok(true)
     }
 
-    /// Wake on a registration or after the safety-net poll.
+    /// Wake on a registration, an item signal, or after the safety-net poll.
     async fn wait(&mut self) {
         let sleep = tokio::time::sleep(POLL);
         tokio::pin!(sleep);
-        match self.changes.as_mut() {
-            Some(changes) => {
+        let changes = self.changes.as_mut();
+        let signals = self.signals.as_mut();
+        match (changes, signals) {
+            (Some(changes), Some(signals)) => {
+                tokio::select! {
+                    _ = &mut sleep => {}
+                    _ = changes.changed() => {}
+                    signal = signals.next() => self.on_signal(signal),
+                }
+            }
+            (Some(changes), None) => {
                 tokio::select! {
                     _ = &mut sleep => {}
                     _ = changes.changed() => {}
                 }
             }
-            None => sleep.await,
+            (None, Some(signals)) => {
+                tokio::select! {
+                    _ = &mut sleep => {}
+                    signal = signals.next() => self.on_signal(signal),
+                }
+            }
+            (None, None) => sleep.await,
+        }
+    }
+
+    /// A `NewIcon` makes the cached themed icon stale.
+    fn on_signal(&mut self, signal: Option<Result<zbus::Message, zbus::Error>>) {
+        let Some(Ok(signal)) = signal else {
+            return;
+        };
+        if signal
+            .header()
+            .member()
+            .is_some_and(|member| member.as_str() == "NewIcon")
+        {
+            self.cache.clear();
         }
     }
 
     async fn read(&mut self) -> Option<TrayState> {
         let conn = self.conn.clone()?;
         let refs = match &self.owner {
-            Some(Owner::Watcher(watch)) => watch.items(),
+            Some(Owner::Watcher { watch, .. }) => watch.items(),
             Some(Owner::Host(host)) => match host.items().await {
                 Ok(refs) => refs,
                 Err(_) => return None,
@@ -163,20 +208,18 @@ impl Tray {
         };
         let mut items = Vec::with_capacity(refs.len());
         let mut alive = Vec::with_capacity(refs.len());
-        let registered = !refs.is_empty();
-        for (service, path) in refs {
-            if let Some(item) = read_item(&conn, &service, &path, &mut self.cache).await {
-                alive.push((service, path));
+        for (service, path) in &refs {
+            if let Some(item) = read_item(&conn, service, path, &mut self.cache).await {
+                alive.push((service.clone(), path.clone()));
                 items.push(item);
             }
         }
-        // Nothing answered although items were registered: either the bus died
-        // (reconnect) or every item really is gone (drop them).
-        if registered && alive.is_empty() && !bus_alive(&conn).await {
+        // A dead bus with no items is invisible in the reads, so probe it.
+        if (refs.is_empty() || alive.is_empty()) && !bus_alive(&conn).await {
             return None;
         }
-        if let Some(Owner::Watcher(watch)) = &self.owner {
-            watch.retain(&alive);
+        if let Some(Owner::Watcher { watch, .. }) = &self.owner {
+            watch.retain(&refs, &alive);
         }
         Some(TrayState {
             mode: self.mode,
@@ -198,6 +241,16 @@ impl Tray {
     }
 }
 
+/// Signals that mean an item's rendered state changed; every item interface
+/// uses the same names, so one rule covers all items.
+async fn item_signals(conn: &Connection) -> zbus::Result<zbus::MessageStream> {
+    let rule = zbus::MatchRule::builder()
+        .msg_type(zbus::message::Type::Signal)
+        .interface(ITEM_INTERFACE)?
+        .build();
+    zbus::MessageStream::for_match_rule(rule, conn, Some(64)).await
+}
+
 /// Probe the bus before deciding that the item list, not the connection, is
 /// empty.
 async fn bus_alive(conn: &Connection) -> bool {
@@ -212,52 +265,4 @@ async fn bus_alive(conn: &Connection) -> bool {
         Ok(proxy) => proxy.call_method("GetId", &()).await.is_ok(),
         Err(_) => false,
     }
-}
-
-/// Read one item's title, status, menu and icon.
-async fn read_item(
-    conn: &Connection,
-    service: &str,
-    path: &str,
-    cache: &mut IconCache,
-) -> Option<TrayItem> {
-    let proxy = zbus::Proxy::new_owned(
-        conn.clone(),
-        service.to_owned(),
-        path.to_owned(),
-        ITEM_INTERFACE,
-    )
-    .await
-    .ok()?;
-    let title = proxy.get_property::<String>("Title").await.ok()?;
-    let status = proxy
-        .get_property::<String>("Status")
-        .await
-        .unwrap_or_default();
-    let menu = proxy
-        .get_property::<OwnedObjectPath>("Menu")
-        .await
-        .ok()
-        .filter(|path| path.as_str() != "/");
-    let pixmaps = proxy
-        .get_property::<Vec<(i32, i32, Vec<u8>)>>("IconPixmap")
-        .await
-        .unwrap_or_default();
-    let icon = if pixmaps.is_empty() {
-        let name = proxy
-            .get_property::<String>("IconName")
-            .await
-            .unwrap_or_default();
-        cache.get(service, &name)
-    } else {
-        icon::pixmap_icon(&pixmaps)
-    };
-    Some(TrayItem {
-        service: service.to_owned(),
-        path: path.to_owned(),
-        title,
-        status,
-        icon,
-        menu_path: menu,
-    })
 }
